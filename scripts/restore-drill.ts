@@ -11,6 +11,7 @@ const admin = new pg.Client({ connectionString: url.href });
 const target = new pg.Client({
   connectionString: new URL("/" + name, url).href,
 });
+const useCompose = process.argv.includes("--compose");
 const env = {
   NODE_ENV: "test" as const,
   PATH: process.env.PATH,
@@ -22,7 +23,29 @@ const env = {
 };
 function tool(binary: string, args: string[], input?: Buffer) {
   return new Promise<Buffer>((resolve, reject) => {
-    const proc = spawn(binary, args, { env, timeout: 120000 });
+    // Use the server image's matching client over its local socket.
+    // Disable the pseudo-terminal to preserve the binary archive on stdin/stdout.
+    const proc = useCompose
+      ? spawn(
+          "docker",
+          [
+            "compose",
+            "--env-file",
+            ".env.local",
+            "exec",
+            "-T",
+            "db",
+            binary,
+            "-U",
+            url.username,
+            ...args,
+          ],
+          {
+            env: { NODE_ENV: "test", PATH: env.PATH, HOME: process.env.HOME },
+            timeout: 120000,
+          },
+        )
+      : spawn(binary, args, { env, timeout: 120000 });
     const parts: Buffer[] = [];
     let n = 0;
     proc.stdout.on("data", (buf: Buffer) => {
