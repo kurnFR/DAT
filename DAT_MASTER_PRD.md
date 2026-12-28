@@ -1,67 +1,108 @@
-# DAT MASTER PRD v7.1
+# DAT Master PRD v7.2
 
-**Director Approval Tracker (DAT)**  
-**Status:** Consolidated requirements baseline for GitHub; stakeholder sign-off and technical validation pending.  
-**Authority:** This canonical v7.1 decision section supersedes contradictory historical wording in the archived v6.2 source.  
-**Document control:** Update this file and `DAT_MASTER_DEVELOPMENT.md` in the same Git commit; do not issue incremental PRD patches.
+**Director Approval Tracker**
+28 December 2026
 
-## 1. Product purpose and users
-DAT is the President Director final-approval gateway for proposals from external source applications after upstream approvals. Users: Secretary, Director, PIC/submitter, Manager, department leadership, DAT administrator and auditor. Both paper-based legacy and iPad/browser modern workflows remain supported during transition.
+**Ready for development planning and stakeholder review.** The first build should prove that a proposal can enter DAT through either channel and reach the right Secretary exactly once. Production use requires the evidence in Section 3.
 
-## 2. Confirmed canonical requirements (highest precedence)
+## 1. Pilot outcomes and scope
 
-### 2.1 Proposal identity and source integration
-- Source application enables **Send to Secretary** only after all prior approval stages finish. Intake is authenticated and idempotent; callback to source is signed and retried.
-- One permanent DAT proposal ID links multiple source record IDs. Example original 9, revision 35, revision 48 appear as 1, 1.1, 1.2. Multiple revision cycles are permitted. Store original snapshots and attachment manifests per revision.
-- Source HTML main proposal (typically first 1–2 pages) plus scanned JPG/PNG and PDF attachments are converted and merged into **one complete, versioned PDF book**. Originals remain immutable. Secretary verifies ordering and completeness. Incomplete assembly must be flagged rather than silently omit pages.
+DAT routes proposals to the President Director after upstream approvals. A Secretary checks the complete document, a Director decides, and DAT releases the result under the applicable policy. A PIC or Manager can track the right revision. An auditor can trace who acted, what they saw and when the result became available.
 
-### 2.2 Secretary review and AI preprocessing
-- Before Forward to Director, perform OCR, comparison with earlier revisions, revision-request verification, evidence-backed highlights and validations. Cache results bound to exact document revision to make Director opening fast.
-- Secretary may use mouse to create colored highlights, edit/recolor/delete AI highlights and add notes. AI suggestions and subsequent human changes remain auditable.
-- Secretary and Director each have proposal-scoped AI Chat that can execute bounded document commands, e.g. highlight point 3 or highlight a specified sentence red. Locate exact page/text, preview before applying, respect permissions and preserve originals.
+- **Two entry channels are required for the pilot.** One head-office source application offers Send to Secretary. Manual intake accepts PDF, JPG and PNG from day one. Both use the same review, revision history, decision and release rules.
+- **Either channel can use either decision method.** Electronic review and recording a returned paper decision are distinct from how a proposal entered DAT. Uploading a proposal and attaching a signed scan serve different purposes.
+- **Success means** zero duplicate decisions or releases in concurrency tests, zero unauthorized disclosures in scope tests and a complete evidence trail for every approved revision. Operations must reconcile proposal and revision counts separately.
+- **Later scope** includes certified PDF signing, a drag-and-drop dashboard builder and onboarding additional source systems. DAT does not replace upstream approvals or authorize decisions through chat, notification replies or signature images.
+
+## 2. Product requirements
+
+### 2.1 Intake and revision identity
+
+- Authenticate the sending application and accept only a completed upstream chain with the final Director step pending. Lock parallel final actions in the source. Retry a lost intake response safely.
+- One permanent DAT proposal ID groups all revisions. Source records 9, 35 and 48 become rows 1, 1.1 and 1.2. Validate the root, immediate predecessor and sequence. A new title or matching file hash alone never establishes identity.
+- Preserve the original HTML, files, manifest and approval chain for each revision. Convert the main document and ordered PDF, JPG or PNG attachments into one versioned PDF. Flag missing, unsafe, unreadable or reordered content. Block forwarding until the Secretary confirms completeness and order.
+
+### 2.2 Secretary review
+
+- Record receipt, first open, print and forwarding separately using server time. Keep printing optional for electronic review. Open and print the exact assembled revision. Link back to an authenticated source view where available.
+- Before forwarding, run OCR, compare changes with the previous revision and check requested corrections. Cache results against the revision and book hash. Show evidence for changes to amounts, dates and clauses. A first submission has no comparison.
+- A Secretary can add colored highlights with a mouse, edit, recolor or delete AI suggestions and write notes. Retain the original suggestion and every human change in the audit history. Never overwrite source content.
+- Both Secretary and Director can ask proposal-specific questions or request a highlight. Locate the exact page and text, preview the selection and require confirmation to apply it. Ambiguous matches require clarification.
 
 ### 2.3 Director decision and annotations
-- Director may use iPad stylus, mouse or touch to draw, cross out, highlight, write notes and sign; annotation is always enabled and optional. Save, autosave, Back, closing the viewer or signing **never** constitutes approval.
-- Director explicitly selects **Approve**, **Reject** or **Request Revision**, with confirmation. Director has no mandatory reason field. Exactly one committed decision per revision, protected by transaction, unique constraint and idempotency; conflicting decision is rejected.
-- Secretary is notified only when a Director decision is committed, not on draft/save. For Reject and Request Revision, Secretary enters the **mandatory reason** before manual release; Director need not do so.
 
-### 2.4 Release and notification
-- Director decision and Release to Source are separate audited events. Approved release modes: MANUAL, AUTOMATIC or HYBRID, configurable by administrator. Default HYBRID: reminder after **4 working hours**; auto-release after **24 calendar hours** if Secretary has not released and no Hold. Duration, mode and enabled status are configurable. No escalation required.
-- **Reject and Request Revision NEVER auto-release** and always require Secretary manual release with reason. Secretary may Hold approved release, which pauses auto-release, without changing Director decision.
-- Director dashboard shows **Approved but Not Released**. UI prevents double clicks; backend idempotency and transactional outbox prevent duplicate release/callback/notification.
-- Notification modes DAT_ONLY, SOURCE_ONLY, BOTH, DISABLED are administrator-configurable. SOURCE_ONLY is preferred when source has its own notification system. DAT still sends internal Secretary alerts. External notifications follow source acknowledgment. Default external recipients are PIC (level 1) and Manager (level 2), configurable.
+- Keep pen, stylus, touch and mouse annotation available on the iPad and desktop. Drawing, highlighting, crossing out, writing, signing, saving, autosaving, going Back or closing the viewer leaves the decision unchanged. Show unsaved changes on failure.
+- A personal Director account explicitly confirms **Approve**, **Reject** or **Request Revision** for the displayed revision. The Director need not type a reason. Commit exactly one decision per revision. A competing decision returns HTTP 409. Alert the Secretary only after commit.
+- A separately authorized recorder can record a returned paper decision. Show the real operator and method in history. Label a managed Director account explicitly. Never attribute its use to a personal Director click. A signed scan is optional by default. Record whether evidence was attached.
+
+### 2.4 Release and communication
+
+- A decision and its release are separate events. For Approved, support MANUAL, AUTOMATIC and HYBRID. HYBRID defaults to one reminder after **4 working hours** and automatic release after **24 calendar hours** unless held or already released. Admins configure mode, durations and enablement. No escalation is required.
+- A Secretary can hold an approval without altering the decision. Show **Approved but Not Released** on the Director dashboard. Guard against concurrent clicks and scheduler retries.
+- **Reject and Request Revision always require manual release by a Secretary with a nonblank reason.** Never queue automatic release for these outcomes.
+- For integrated proposals, send the signed decision callback only after release. Notify external recipients only after the source acknowledges it. Support DAT_ONLY, SOURCE_ONLY, BOTH and DISABLED. Prefer SOURCE_ONLY when supported. Keep internal Secretary alerts. Default recipients are the level 1 PIC and level 2 Manager.
 
 ### 2.5 Evidence-first AI
-- **No Evidence, No Answer.** AI Chat must research or query authorized sources before factual answers, cite actual evidence, and abstain when unsupported. Document answers cite document/revision/page and compared text. Web market-price answers cite actual URL, access time, product specifications and price. Database answers cite authorized read-only dataset/view, period, query time and relevant values.
-- AI may report observed turnover changes but may not invent causes such as delivery errors without verified operational data. Evidence validation is a guardrail, not a guarantee of correctness.
-- Local AI is mandatory to commission before DAT production deployment; OCR and document comparison are preprocessed at Secretary stage. Director may still approve if AI unavailable, with prominent warning. AI never approves/rejects/releases.
-- Administrator manages provider, model, base URL, API key, timeout and fallback priority for local (e.g. Ollama/vLLM) and approved external API providers (e.g. OpenAI/Anthropic). Store secrets in vault; audit external transfers.
-- **External AI policy B with default A:** Public may use approved external provider; Internal only with explicit administrator permission; Confidential/Restricted remain local-only by default. No silent external fallback for sensitive documents.
 
-### 2.6 Three authentication mechanisms (latest decision)
-- **Local accounts:** Administrator creates user; username/password with Argon2id hashes, activation/reset, MFA policy, lockout and session revocation.
-- **External source user synchronization:** Sync user/profile/department/hierarchy; default user authenticates with DAT-local password after activation. Federated authentication may be enabled only when source supports a verified protocol (e.g. OIDC). Never import source passwords or password hashes.
-- **Microsoft Entra ID:** OIDC SSO when configured. Each provider independently enabled/disabled by administrator, with safe lockout prevention.
-- One canonical DAT user can link multiple provider identities only after verified linking; never merge by matching email/name alone. All methods use the same server-side RBAC and department scopes. Source roles cannot grant DAT Administrator/Director powers automatically. Managed Director accounts remain clearly labeled in audit.
+- Commission local AI before production. If preprocessing fails at runtime, display **AI UNAVAILABLE** and allow human review of a complete, verified book. An incomplete book still blocks forwarding and decision. AI has no authority to decide, release or alter originals.
+- Withhold unsupported factual claims. Cite the document, revision, page, quoted text and comparison version. Validate each citation against the authorized snapshot. Show insufficient evidence when confidence or page matching fails.
+- Database answers require a scoped, read-only query against approved views, row limits, dataset, period, execution time and relevant values. A measured drop in turnover alone cannot establish its cause.
+- Market prices require an approved web connector, actual URL, access time, matching specifications and price. Withhold unverified prices. Log retrieval IDs, model, user, revision and evidence without secrets.
+- Admins configure provider, model, endpoint, timeout and fallback order. Keep keys in a vault and audit transfers. External providers start disabled. Public data may use an approved provider, Internal requires explicit admin permission, and Confidential or Restricted stays local by default. Never silently send sensitive content to an external fallback.
 
-### 2.7 UI/UX and operations
-- Modern responsive interface using Next.js, Tailwind CSS and shadcn/ui (Bootstrap as alternative, not mixed indiscriminately). Theme gallery: Corporate, Midnight, Ocean, Emerald, Violet, Minimal. Light/Dark/System, adjustable accent, density, fonts, sidebar and animation; user preferences persist; administrator controls defaults and locks.
-- Real-time SSE dashboard, animated KPIs/charts, proposal monitoring grid with sortable columns, expand/collapse revision rows, status/SLA tabs and **Approved but Not Released**. Honor reduced-motion and accessible contrast; iPad stylus viewer is a primary use case.
-- PostgreSQL persistence, Docker on Ubuntu VMs under Proxmox, separate GPU Local AI host, independent Proxmox Backup Server, WAL/PITR, restore drills, signed callbacks, immutable PDF/hash/QR verification and audit logs.
+### 2.6 Authentication and access
 
-## 3. Acceptance gates
-- AT-58–79: Secretary highlight edits and audit; Director draft not approval; Secretary rejection reasons; no rejection/revision auto-release; AI evidence citations, web/database validation, unavailable warning, Hold and 24h approved release.
-- Additional identity tests: local login activation, Argon2id verification, external sync without password copy, Entra OIDC issuer+subject binding, secure linking, role/department scoping and provider disablement with administrative recovery.
-- Additional release tests: concurrent Secretary click vs scheduler creates exactly one logical release; no external notification before source ACK; rejection never scheduled.
-- No go-live until source integration, AI commissioning, security/UAT and backup restore tests pass. Open TBDs require explicit owner approval, not invented implementation assumptions.
+- **Local accounts** use admin provisioning, activation and reset, Argon2id password hashes, MFA policy, lockout and session revocation.
+- **Source sync** imports profiles, department and hierarchy. Activate a DAT credential or use verified federation. Never import passwords or password hashes.
+- **Microsoft Entra ID** supports OIDC when configured. Validate the tenant and bind issuer and subject. Allow independent provider controls while preserving administrator recovery.
+- Link identities to one DAT user only after verification. Matching email or name alone is insufficient. Enforce the same server-side role, department, ownership and explicit deny rules across methods. Source roles cannot grant Director or DAT administrator rights.
 
-## 4. Project governance and status
-- Historical planning estimates are not purchase commitments. Previous v6.2 provisional target was 30 June 2027 and hardware allowance IDR 272–550 million before 15% contingency, excluding labor/tax/recurring services. Rebaseline after vendor RFQs, source-system samples and technical discovery.
-- Document state is **requirements consolidated, not signed off**. The v0.3–v0.7 source code discussed previously consisted of demo/scaffolds/patches, not a tested integrated production repository.
-- Maintain one Git repository; every requirement change updates both master docs, traceability/acceptance tests, and source implementation in the same pull request where relevant. Preserve version history in Git, not separate patch files.
+### 2.7 Interface and operations
+
+- Use responsive Next.js, Tailwind CSS and shadcn/ui. Offer Corporate, Midnight, Ocean, Emerald, Violet and Minimal themes, Light/Dark/System, accent, font, sidebar, density and motion preferences. Persist preferences and honor admin locks, keyboard access, contrast and reduced motion.
+- Show live, scoped dashboards via server-sent events (SSE), animated KPIs, SLA tabs and a sortable monitoring grid with expandable revision rows and in-row actions. Preserve parent grouping when sorting. Collapse actions into the row menu on small screens.
+- Use PostgreSQL and Docker on Ubuntu VMs under Proxmox, a separate GPU AI host, independent Proxmox Backup Server, WAL archiving, point-in-time recovery and restore drills.
+
+### 2.8 Manual proposals without a source system
+
+- **An authorized PIC or Secretary uploads.** Record the operator separately from the responsible PIC. Identify the Manager, department, proposal number, title, type, main document, ordered attachments and evidence of prior approvals. Check the operator's scope and the PIC–Manager assignment on the server.
+- Keep incomplete submissions private as drafts. On submit, validate format, actual file type, limits and malware status. Quarantine failures and explain what must be corrected. Block forwarding if the reporting line is unresolved. Repeating a submission must return the same proposal and revision.
+- **A Secretary verifies.** Record a separate verification event for prior approvals, ownership and completeness even when a Secretary uploaded. Show missing evidence as unverified. Request corrections without inventing a Director decision. Retain superseded evidence and recheck the corrected version.
+- **Release inside DAT to the PIC and Manager.** Publish the authorized result and any required reason to both recipients. No source callback or source acknowledgment applies. A notification preference cannot remove access to a released result. A delivery failure must remain visible for retry.
+- After a released rejection or revision request, an authorized uploader can resubmit under the same DAT ID. Require a change note, fresh prior approvals and renewed verification. Preserve earlier files, decisions and timestamps.
+
+### 2.9 Evidence and visibility
+
+- Before release, restrict draft annotations and decisions to authorized reviewers. Tracking views, APIs, streams, exports and verification links must respect the same boundary. A source must never learn a pending outcome by polling.
+- Bind the decision to the reviewed book hash and revision. For approval, stamp the final PDF with approval ID, proposal ID, revision, server time, method and an opaque verification QR. Compute the final SHA-256 after stamping. Keep originals, reviewed book and final artifact separately. A failed stamp blocks release and retries against the existing decision.
+- Verify status and revocation under scoped access. Compare uploaded PDF bytes with the registered hash. A copied QR alone cannot establish document integrity. Record corrections and authorized revocations as new events. Retain the original decision and evidence.
+- Store private files encrypted, segregate secrets, protect retrieval destinations and record append-only audit events with actor, role, method, revision, policy and UTC time. Display process dates in Asia/Jakarta. Only a confirmed action creates a process timestamp.
+
+## 3. Acceptance and release gates
+
+### 3.1 What the pilot must prove
+
+- **Intake.** Demonstrate both channels, including a Secretary uploading on behalf of a PIC, an unsafe upload, missing prior approval, a duplicate request and an invalid revision chain. Demonstrate rows 1, 1.1 and 1.2 under one parent.
+- **Decision.** Test paper and personal electronic decisions for both channels. A draft, signature or canceled confirmation produces no decision. Race conflicting confirmations and verify one committed outcome and one audit trail.
+- **Release.** Race the scheduler and Secretary. Check Hold, the working calendar, signed callback retries and a lost acknowledgment. Verify exactly one logical result. No early disclosure is allowed. Manual completion must succeed with the source connector disconnected.
+- **Authorization and AI.** Test all identity methods, revocation, provider recovery, cross-department denial and evidence validation. Retain AT-58 through AT-79 from archived Section 44.6. Test a complete book during an AI outage and an incomplete book when AI is healthy.
+- **Operations.** Reconcile dashboard counts, test accessible themes and iPad input, demonstrate recovery of matching evidence and database records, and provide training and rollback instructions. Resolve critical and high defects before go-live.
+
+### 3.2 Readiness and evidence
+
+Use DAT_MASTER_DEVELOPMENT.md for the acceptance matrix, expected results, proposed engineering decisions and responsible roles. A test plan alone cannot satisfy a gate. Collect test results, commit ID, environment and reviewer approval. Require source sandbox acceptance, local AI commissioning, security review, user acceptance and a timed restore drill before production.
+
+## 4. Document control and decisions
+
+Sections 1–4 of DAT_MASTER_PRD.md govern the build. The Word edition mirrors these sections. Section 5 preserves the v6.2 archive for reference. Earlier examples that require a Director reason, send an outcome immediately on decision, make local AI optional at launch or require source-only printing are superseded.
+
+Version 7.2 retains the v7.1 rules and confirms both pilot intake channels, manual upload roles, Secretary verification and in-DAT release to PIC and Manager. Stakeholder sign-off is pending. Record an owner and decision before enabling each dependent policy. Keep the PRD, Word edition, development plan and acceptance coverage together in Git.
+
+The previous 30 June 2027 target and IDR 272–550 million hardware allowance before 15% contingency remain provisional. Labor, taxes and recurring costs are excluded. Rebaseline with vendor quotations, sample documents and measured capacity before commitments.
 
 ## 5. Historical requirements archive (v6.2 source)
-The following archived baseline is included to preserve early project charter, scope, RACI, WBS, cost, risk, integration contracts, UI design, data model and acceptance detail. **Where it conflicts with Sections 1–4 above, Sections 1–4 are authoritative.** Archived statements such as “Director must type rejection reason”, “AI optional”, “single SSO only”, “callback immediately on decision”, or “source-only open/print” are superseded.
+
+> Historical reference only. Sections 1–4 above govern the pilot. The active test matrix is in [the development plan](DAT_MASTER_DEVELOPMENT.md). Archived numbering, examples, estimates and conflicting rules carry no independent authority.
 
 Product Requirements Document
 
