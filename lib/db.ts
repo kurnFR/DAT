@@ -66,6 +66,13 @@ export function pool() {
     idleTimeoutMillis: 2000,
   }));
 }
+export async function closePool() {
+  const current = globalDB.datPool;
+  if (current) {
+    delete globalDB.datPool;
+    await current.end();
+  }
+}
 export type DB = PoolClient;
 export async function tx<T>(fn: (db: DB) => Promise<T>) {
   const db = await pool().connect();

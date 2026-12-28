@@ -12,6 +12,7 @@ const admin = new pg.Client({ connectionString: url.href });
 const target = new pg.Client({
   connectionString: new URL("/" + name, url).href,
 });
+let pilot = false;
 const useCompose = process.argv.includes("--compose");
 const env = {
   NODE_ENV: "test" as const,
@@ -33,6 +34,9 @@ function tool(binary: string, args: string[], input?: Buffer) {
             "compose",
             "--env-file",
             ".env.local",
+            ...(pilot
+              ? ["-p", "dat-pilot", "-f", "deploy/compose.pilot.yaml"]
+              : []),
             "exec",
             "-T",
             "db",
@@ -105,6 +109,9 @@ let created = false,
 await admin.connect();
 try {
   await admin.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  pilot =
+    (await admin.query("SHOW cluster_name")).rows[0].cluster_name ===
+    "dat-pilot";
   const snapshot = (await admin.query("SELECT pg_export_snapshot() snapshot"))
     .rows[0].snapshot;
   const expected = await manifest(admin);

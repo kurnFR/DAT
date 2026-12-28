@@ -186,9 +186,15 @@ Use the [G5 runbook](docs/G5.md) and [reporting API](docs/g5.openapi.yaml). The 
 
 [Audit report and retest guide](docs/INTEGRATED_AUDIT.md) tracks the synthetic findings against the unchanged PRD. Run `npm run audit:workflow` after seeding test data and after browser scenarios. The restore drill also checks workflow consistency on both sides of the snapshot. A consistent dataset can still contain pending work. Check queues and outstanding incidents before authorizing any replay.
 
+### Local rehearsal after integrated review
+
+Use the [pilot runbook](docs/PILOT_LOCAL.md) for PRD §6.5. Prepare a local synthetic database, verify migration checksums, assignments and tools, then stage the twelve cases at intake. The CI pilot job exercises the loopback API and restores a separate database. Keep regression runs off the training volume.
+
+QA and key users record observations in the private worksheet. The product owner reviews open defects and acceptance evidence. D1–D9, AI commissioning, independent recovery evidence, named support contacts and sponsor approval remain open for real use. No new product requirement, API or migration is introduced.
+
 ## 7. Repository and change control
 
-Keep the application and API in `app/`, domain and adapters in `lib/`, migrations in `db/migrations/`, automated tests in `tests/`, deployment files in `deploy/`, API contracts, decisions and runbooks in `docs/`, and checks in `.github/workflows/`. The deploy directory remains planned. G1 uses the root compose.yaml for the development database.
+Keep the application and API in `app/`, domain and adapters in `lib/`, migrations in `db/migrations/`, automated tests in `tests/`, deployment files in `deploy/`, API contracts, decisions and runbooks in `docs/`, and checks in `.github/workflows/`. Use deploy/compose.pilot.yaml for the isolated rehearsal and the root compose.yaml for development.
 
 Use feature branches and review against main. Update both master documents, the Word mirror and traceability together for changed requirements. Include affected OpenAPI, migrations, automated tests, security impact and rollback notes. Keep real samples, keys, tenant identifiers and approvals with personal data outside the public repository. Tag complete integrated releases with source, migrations, test instructions, example configuration and deployment documentation. Preserve history in Git.
 

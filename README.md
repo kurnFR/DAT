@@ -4,6 +4,18 @@ DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang
 
 **Status 28 Desember 2026** — [G1](docs/G1.md), [G2](docs/G2.md), [G3](docs/G3.md), [G4](docs/G4.md) dan [G5](docs/G5.md) tersedia untuk simulasi lokal. Sekretaris memeriksa buku dan meneruskan hasil tinjauan. Direktur pribadi atau operator kertas yang berwenang mencatat satu keputusan. Sekretaris merilis hasil atau menunggu jadwal otomatis untuk persetujuan yang memenuhi syarat. Integrasi nyata, penerimaan pengguna dan deployment produksi masih terbuka.
 
+## Latihan pilot lokal
+
+Untuk mencoba 12 proposal sintetis dari kotak masuk Sekretaris, gunakan [panduan pilot lokal dan lembar UAT](docs/PILOT_LOCAL.md). Siapkan checkout khusus di Linux dengan Git, Node.js 24.10+ seri 24, Docker Compose v2, Poppler dan Tesseract bahasa Inggris. Hentikan demo biasa terlebih dahulu karena kedua lingkungan memakai port yang sama.
+
+```bash
+npm ci
+npm run pilot:prepare
+npm run pilot:start
+```
+
+Buka [DAT lokal](http://127.0.0.1:3000). Di terminal kedua, gunakan `npm run pilot:evidence` untuk membuat lembar penilaian privat. Hentikan web dengan Ctrl+C lalu jalankan `npm run pilot:stop`. Data latihan tetap tersimpan. Persetujuan pengguna dan izin produksi tetap terpisah.
+
 ## Menjalankan demo G1–G5
 
 Pasang Poppler dan Tesseract sesuai [panduan G3](docs/G3.md) untuk tampilan halaman dan OCR. Gunakan Node.js 24.10+ seri 24 dan Docker Compose v2. Ikuti [panduan G1](docs/G1.md) untuk akun, contoh unggahan, pengujian dan pemulihan.
