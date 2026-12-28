@@ -42,6 +42,31 @@ export function fixtures() {
   return (cache ??= samples());
 }
 
+async function contracts() {
+  const samples: Upload[] = [];
+  for (const [i, amount] of ["12000000", "14000000"].entries()) {
+    const doc = await PDFDocument.create();
+    doc.setCreationDate(new Date("2026-01-01T00:00Z"));
+    doc.setModificationDate(new Date("2026-01-01T00:00Z"));
+    const page = doc.addPage([595, 842]);
+    [
+      "DAT / PROGRAM ETALASE",
+      "Total Rp " + amount,
+      "Tanggal " + (i ? "18" : "12") + " Januari 2027",
+      "Klausul pembayaran " + (i ? "30" : "14") + " hari",
+    ].forEach((t, n) => page.drawText(t, { x: 50, y: 740 - 60 * n, size: 18 }));
+    samples.push({
+      name: "kontrak-" + (i + 1) + ".pdf",
+      mime: "application/pdf",
+      data: Buffer.from(await doc.save()),
+    });
+  }
+  return samples;
+}
+let extra: ReturnType<typeof contracts> | undefined;
+export async function allSamples() {
+  return [...(await fixtures()), ...(await (extra ??= contracts()))];
+}
 // Keep the fixture allowlist in addition to the isolated scan.
 export async function inspect(file: Upload) {
   const { name, mime, data } = file;
@@ -59,7 +84,7 @@ export async function inspect(file: Upload) {
   if (!allowed || !/^[^/\\\x00-\x1f]{1,96}\.[a-zA-Z]+$/.test(name))
     return "INVALID";
   if (!(await scan(data))) return "QUARANTINED";
-  return (await fixtures()).some(
+  return (await allSamples()).some(
     (f) => f.mime === mime && digest(f.data) === digest(data),
   )
     ? "CLEAN"

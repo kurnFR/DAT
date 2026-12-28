@@ -19,6 +19,10 @@ export type Item = {
   owner: string;
   manager_name: string;
   verified: boolean;
+  received: boolean;
+  forwarded: boolean;
+  outcome: string | null;
+  alerted: boolean;
   file_count: number;
   created_at: string;
   seq: string;
@@ -87,6 +91,9 @@ export const blank = {
 export const roles: Record<string, string> = {
   SECRETARY: "Sekretaris",
   MANAGER: "Manajer",
+  DIRECTOR: "Direktur pribadi",
+  RECORDER: "Akun kelolaan · pencatat kertas",
+  CONTROL: "Pengendali bukti",
   PIC: "PIC",
 };
 export const date = (t: string) =>

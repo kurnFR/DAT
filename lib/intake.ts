@@ -6,7 +6,14 @@ import { scan } from "./scanner.ts";
 export type Actor = {
   id: string;
   name: string;
-  role: "PIC" | "SECRETARY" | "MANAGER" | "SOURCE";
+  role:
+    | "PIC"
+    | "SECRETARY"
+    | "MANAGER"
+    | "SOURCE"
+    | "DIRECTOR"
+    | "RECORDER"
+    | "CONTROL";
   dept: string;
   department: string;
 };
@@ -479,7 +486,7 @@ async function lockHead(db: DB, id: string, dept: string) {
   return (
     await db.query(
       `SELECT r.*,p.pic,p.manager,p.number,p.title,p.category,p.channel,c.reason,
- EXISTS(SELECT FROM simulated_ack WHERE revision=r.id) unlocked
+ EXISTS(SELECT FROM review_cases WHERE revision=r.id) forwarded, EXISTS(SELECT FROM simulated_ack WHERE revision=r.id) unlocked
  FROM revisions r JOIN proposals p ON p.id=r.proposal LEFT JOIN correction_requests c ON c.revision=r.id
  WHERE r.proposal=$1 ORDER BY revision_no DESC,snapshot_no DESC LIMIT 1`,
       [id],
@@ -495,7 +502,10 @@ export async function current(
   const h = await lockHead(db, uuid.parse(id), user.dept);
   check(
     h &&
-      (user.role === "SECRETARY" || (user.role === "PIC" && user.id === h.pic)),
+      (user.role === "SECRETARY" ||
+        (h.forwarded &&
+          ["DIRECTOR", "RECORDER", "CONTROL"].includes(user.role)) ||
+        (user.role === "PIC" && user.id === h.pic)),
     404,
     "Proposal tidak ditemukan",
   );
@@ -513,6 +523,7 @@ export async function requestCorrection(
     .strictObject({ revision: uuid, reason: z.string().trim().min(1).max(500) })
     .parse(input);
   const h = await current(db, user, id, revision);
+  check(!h.forwarded, 409, "Buku sudah diteruskan");
   check(h.channel === "MANUAL", 409, "Koreksi sumber memerlukan rekonsiliasi");
   await db.query(
     "INSERT INTO correction_requests(revision,actor,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
@@ -536,7 +547,11 @@ export async function simulateAck(
 ) {
   const head = await lockHead(db, uuid.parse(proposal), "A");
   check(
-    head && head.id === revision && head.channel === "SOURCE" && !head.unlocked,
+    head &&
+      head.id === revision &&
+      head.channel === "SOURCE" &&
+      !head.unlocked &&
+      !head.forwarded,
     409,
     "Revisi tidak aktif",
   );
@@ -555,14 +570,20 @@ export async function simulateAck(
     z.enum(["REJECTED", "REVISION_REQUIRED"]).parse(outcome),
   ]);
 }
-const scoped = `p.dept=$1 AND ($2='SECRETARY' OR ($2='PIC' AND p.pic=$3) OR ($2='MANAGER' AND p.manager=$3 AND EXISTS(SELECT FROM users assigned WHERE assigned.id=p.pic AND assigned.active AND assigned.dept=p.dept AND assigned.manager=$3)))`;
+const scoped = `p.dept=$1 AND ($2='SECRETARY' OR ($2 IN ('DIRECTOR','RECORDER','CONTROL') AND EXISTS(SELECT FROM review_cases c2 WHERE c2.revision=r.id AND ($2<>'CONTROL' OR EXISTS(SELECT FROM director_decisions o WHERE o.revision=c2.revision AND o.outcome='APPROVED')))) OR ($2='PIC' AND p.pic=$3) OR ($2='MANAGER' AND p.manager=$3 AND EXISTS(SELECT FROM users assigned WHERE assigned.id=p.pic AND assigned.active AND assigned.dept=p.dept AND assigned.manager=$3)))`;
 const params = (user: Actor) => [user.dept, user.role, user.id];
 export async function inbox(db: DB, user: Actor, id?: string) {
   const result = await db.query(
-    `SELECT p.*,receipt.actor uploader,r.id revision,r.revision_no,r.snapshot_no,c.reason,c.actor requester,pic.name owner, mgr.name manager_name,u.name sender,
+    `SELECT p.*,receipt.actor uploader,r.id revision,r.revision_no,r.snapshot_no,c.reason,c.actor requester,
+ CASE WHEN $2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL') THEN rc.revision IS NOT NULL END forwarded,
+ CASE WHEN $2='SECRETARY' THEN EXISTS(SELECT FROM review_events ev WHERE ev.revision=r.id AND ev.event='RECEIVED') END received,
+ CASE WHEN $2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL') THEN CASE WHEN rv.revision IS NOT NULL THEN 'REVOKED' ELSE dd.outcome END END outcome,
+ CASE WHEN $2='SECRETARY' THEN al.secretary=$3 END alerted,pic.name owner, mgr.name manager_name,u.name sender,
  (c.revision IS NULL AND EXISTS(SELECT FROM audit WHERE revision=r.id AND event='VERIFIED')) verified,
  (SELECT count(*)::int FROM files WHERE revision=r.id) file_count
  FROM proposals p JOIN LATERAL (SELECT * FROM revisions WHERE proposal=p.id ORDER BY revision_no DESC,snapshot_no DESC LIMIT 1) r ON true
+ LEFT JOIN review_cases rc ON rc.revision=r.id LEFT JOIN director_decisions dd ON dd.revision=r.id
+ LEFT JOIN approval_revocations rv ON rv.revision=r.id LEFT JOIN secretary_alerts al ON al.revision=r.id
  LEFT JOIN correction_requests c ON c.revision=r.id JOIN users pic ON pic.id=p.pic JOIN users mgr ON mgr.id=p.manager JOIN receipts receipt ON receipt.revision=r.id JOIN users u ON u.id=receipt.actor
  WHERE ${scoped} AND ($4::uuid IS NULL OR p.id=$4) ORDER BY p.seq DESC`,
     [...params(user), id],

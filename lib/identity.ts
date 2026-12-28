@@ -164,6 +164,7 @@ export async function operate(db: DB, raw: unknown) {
       await invalidate(db, id);
       return issue(db, id, cmd.action);
     case "POLICY":
+      check(cmd.mfa || !["DIRECTOR", "RECORDER", "CONTROL"].includes(u.role));
       await db.query("UPDATE users SET require_mfa=$2 WHERE id=$1", [
         id,
         cmd.mfa,
@@ -340,7 +341,7 @@ export async function federated(db: DB, input: unknown, browser: string) {
 export async function session(db: DB, id: string, via?: string) {
   const token = secret();
   await db.query(
-    "INSERT INTO sessions(digest,actor,expires_at,provider) VALUES($1,$2,now()+interval '8 hours',$3)",
+    "INSERT INTO sessions(digest,actor,expires_at,provider,mfa_verified) SELECT $1,id,now()+interval '8 hours',$3,require_mfa FROM users WHERE id=$2",
     [digest(token), id, via],
   );
   await log(db, id, "LOGIN", via);

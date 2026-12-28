@@ -1,0 +1,348 @@
+import { z } from "zod";
+import { type DB, digest } from "./db.ts";
+import { type Actor, check, uuid, assignment } from "./intake.ts";
+import { resolveBook } from "./book.ts";
+import { analyze, answer, raster } from "./assistance.ts";
+import { inspect } from "./fixtures.ts";
+
+const base = { revision: uuid, bookHash: z.string().regex(/^[a-f0-9]{64}$/) };
+const confirm = { ...base, confirmed: z.literal(true) };
+const page = z.int().positive();
+const unit = z.number().min(0).max(1);
+const mark = z.strictObject({
+  kind: z.enum(["PEN", "SIGN", "HIGHLIGHT", "STRIKE", "AI"]),
+  color: z.enum(["teal", "gold", "red", "blue"]),
+  page,
+  points: z
+    .array(z.tuple([unit, unit]))
+    .min(2)
+    .max(400),
+  quote: z.string().max(300).optional(),
+});
+const command = z.discriminatedUnion("action", [
+  z.strictObject({ ...base, action: z.enum(["OPEN", "FINAL", "RETRY_STAMP"]) }),
+  z.strictObject({ ...base, action: z.literal("PAGE"), page }),
+  z.strictObject({ ...confirm, action: z.enum(["RECEIVED", "PRINTED"]) }),
+  z.strictObject({
+    ...confirm,
+    action: z.literal("FORWARD"),
+    aiStatus: z.enum(["READY", "UNAVAILABLE"]),
+    version: z.int().nonnegative(),
+  }),
+  z.strictObject({
+    ...base,
+    action: z.literal("ASK"),
+    question: z.string().trim().min(1).max(300),
+    page: page.optional(),
+  }),
+  z.strictObject({
+    ...base,
+    action: z.literal("SAVE"),
+    version: z.int().nonnegative(),
+    marks: z.array(mark).max(60),
+    note: z.string().trim().max(1500),
+  }),
+  z.strictObject({
+    ...confirm,
+    action: z.literal("DECIDE"),
+    version: z.int().nonnegative(),
+    method: z.enum(["PAPER", "ELECTRONIC"]),
+    outcome: z.enum(["APPROVED", "REJECTED", "REVISION_REQUIRED"]),
+    reason: z.string().trim().max(500).default(""),
+    returned: z.literal(true).optional(),
+    scan: z.string().min(1).max(2800000).optional(),
+  }),
+  z.strictObject({
+    ...confirm,
+    action: z.literal("REVOKE"),
+    reason: z.string().trim().min(1).max(500),
+  }),
+]);
+
+export async function review(db: DB, user: Actor, id: string, input: unknown) {
+  const cmd = command.parse(input);
+  const { revision, bookHash } = cmd;
+  const { book, p } = await resolveBook(db, user, id, revision, false);
+  check(book.hash === bookHash, 409, "Buka ulang buku yang berlaku.");
+  const key = [revision, user.id, bookHash];
+  check(
+    (
+      await db.query(
+        "SELECT 1 FROM book_access WHERE revision=$1 AND actor=$2 AND book_hash=$3",
+        key,
+      )
+    ).rowCount,
+    409,
+    "Buka buku terlebih dahulu.",
+  );
+  const verified = p.history.some(
+    (h: { book_hash: string; event: string }) =>
+      h.event === "VERIFIED" && h.book_hash === book.hash,
+  );
+  check(verified, 409, "Verifikasi buku terlebih dahulu.");
+  const data = (
+    await db.query(
+      `SELECT r.predecessor,c.secretary,c.ai_status,c.manifest_hash,c.forwarded_at,
+ d.id,d.actor,d.outcome,d.method,d.reason,d.scan_hash,d.decided_at,
+ a.token,a.hash final_hash,v.revoked_at,v.reason revocation_reason,
+ EXISTS(SELECT FROM simulated_ack WHERE revision=r.id) simulated
+ FROM revisions r LEFT JOIN review_cases c ON c.revision=r.id
+ LEFT JOIN director_decisions d ON d.revision=r.id
+ LEFT JOIN approval_artifacts a ON a.revision=r.id
+ LEFT JOIN approval_revocations v ON v.revision=r.id WHERE r.id=$1`,
+      [revision],
+    )
+  ).rows[0];
+  check(!data.simulated, 409, "Siklus ini sudah ditutup melalui simulasi G2.");
+  const secretary = user.role === "SECRETARY",
+    director = user.role === "DIRECTOR",
+    recorder = user.role === "RECORDER";
+  const forwarded = !!data.forwarded_at;
+  const manifestHash = digest(JSON.stringify(book.manifest));
+  check(
+    !forwarded || data.manifest_hash === manifestHash,
+    422,
+    "Manifest tidak cocok.",
+  );
+  const log = (event: string, payload: object = {}) =>
+    db.query(
+      "INSERT INTO review_events(revision,actor,role,event,payload) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+      [revision, user.id, user.role, event, payload],
+    );
+  if (cmd.action === "PAGE") {
+    check(cmd.page <= book.pages, 400, "Halaman tidak tersedia");
+    return { kind: "png" as const, bytes: await raster(book.pdf, cmd.page) };
+  }
+  if (cmd.action === "FINAL") {
+    check(
+      data.token && !data.revoked_at,
+      409,
+      "Bukti belum tersedia atau sudah dicabut.",
+    );
+    const { pdf } = (
+      await db.query("SELECT pdf FROM approval_artifacts WHERE revision=$1", [
+        revision,
+      ])
+    ).rows[0];
+    check(digest(pdf) === data.final_hash, 422, "Bukti tidak utuh");
+    return { kind: "pdf" as const, bytes: pdf as Buffer };
+  }
+  if (cmd.action === "REVOKE") {
+    check(user.role === "CONTROL");
+    check(
+      data.outcome === "APPROVED" && !data.revoked_at,
+      409,
+      "Bukti tidak aktif",
+    );
+    await db.query("SELECT 1 FROM stamp_jobs WHERE revision=$1 FOR UPDATE", [
+      revision,
+    ]);
+    await db.query(
+      "INSERT INTO approval_revocations(revision,actor,reason) VALUES($1,$2,$3)",
+      [revision, user.id, cmd.reason],
+    );
+    await log("REVOKED", { reason: cmd.reason });
+    return { kind: "json" as const, value: { revoked: true } };
+  }
+  if (cmd.action === "RETRY_STAMP") {
+    check(secretary);
+    check(
+      data.outcome === "APPROVED" && !data.revoked_at,
+      409,
+      "Tidak ada stempel tertunda",
+    );
+    await log("STAMP_REQUEST");
+    return { kind: "stamp" as const, revision };
+  }
+  const layers = (
+    await db.query(
+      `SELECT DISTINCT ON (l.actor) l.actor,u.role,l.version,l.note,l.marks,l.created_at
+   FROM review_layers l JOIN users u ON u.id=l.actor WHERE l.revision=$1 ORDER BY l.actor,l.version DESC`,
+      [revision],
+    )
+  ).rows;
+  const version = layers.find((l) => l.actor === user.id)?.version ?? 0;
+  const visible = layers.filter(
+    (l) =>
+      l.actor === user.id ||
+      (l.role === "SECRETARY" && forwarded && user.role !== "CONTROL"),
+  );
+  const actions = (
+    await db.query(
+      "SELECT event,actor,occurred_at FROM review_events WHERE revision=$1 AND event IN ('RECEIVED','PRINTED','FORWARDED','DECIDED','REVOKED') ORDER BY id",
+      [revision],
+    )
+  ).rows;
+  const has = (event: string) => actions.some((a) => a.event === event);
+  const json = (value: object) => ({ kind: "json" as const, value });
+  const analysis = () => analyze(db, { revision, ...book }, data.predecessor);
+  const editable =
+    !data.id && ((secretary && !forwarded) || (director && forwarded));
+  switch (cmd.action) {
+    case "OPEN": {
+      const ai = secretary || director ? await analysis() : null;
+      const opened = (
+        await db.query(
+          "SELECT actor,first_requested_at FROM book_access WHERE revision=$1 ORDER BY first_requested_at",
+          [revision],
+        )
+      ).rows;
+      if (ai)
+        await log("ANALYSIS", {
+          model: ai.model,
+          status: ai.status,
+          bookHash,
+          suggestions: ai.suggestions,
+        });
+      return json({
+        data,
+        actions,
+        opened,
+        layers: visible,
+        version,
+        editable,
+        ai,
+      });
+    }
+    case "RECEIVED":
+    case "PRINTED":
+      check(secretary);
+      check(
+        !data.id && (cmd.action === "RECEIVED" ? !forwarded : has("RECEIVED")),
+        409,
+        "Tahap tidak sesuai",
+      );
+      await log(cmd.action, { bookHash });
+      return json({ ok: true });
+    case "ASK": {
+      check(secretary || director);
+      const ai = await analysis();
+      const response = await answer(db, user.dept, ai, cmd.question, cmd.page);
+      await log("ASK", {
+        model: ai.model,
+        bookHash,
+        questionDigest: digest(cmd.question),
+        response,
+      });
+      return json({ ...response, revision, bookHash, model: ai.model });
+    }
+    case "SAVE": {
+      check(secretary || director);
+      check(
+        editable && cmd.version === version,
+        409,
+        "Versi berubah atau anotasi sudah terkunci. Muat ulang.",
+      );
+      const ai = cmd.marks.some((m) => m.kind === "AI")
+        ? await analysis()
+        : null;
+      for (const m of cmd.marks) {
+        check(m.page <= book.pages, 422, "Halaman tidak ada");
+        if (m.kind === "AI") {
+          const line = ai?.lines.find(
+            (l) =>
+              l.page === m.page &&
+              l.quote === m.quote &&
+              m.points.length === 2 &&
+              Math.abs(l.x - m.points[0][0]) < 0.0001 &&
+              Math.abs(l.y - m.points[0][1]) < 0.0001 &&
+              Math.abs(l.x + l.w - m.points[1][0]) < 0.0001 &&
+              Math.abs(l.y + l.h - m.points[1][1]) < 0.0001,
+          );
+          check(line, 422, "Kutipan dan koordinat harus sesuai dengan buku.");
+        } else
+          check(m.quote === undefined, 400, "Kutipan hanya untuk saran AI.");
+      }
+      await db.query(
+        "INSERT INTO review_layers(revision,actor,book_hash,version,marks,note) VALUES($1,$2,$3,$4,$5,$6)",
+        [...key, version + 1, JSON.stringify(cmd.marks), cmd.note],
+      );
+      await log("DRAFT", { version: version + 1, bookHash });
+      return json({ version: version + 1 });
+    }
+    case "FORWARD": {
+      check(secretary);
+      check(
+        !forwarded && has("RECEIVED") && version === cmd.version,
+        409,
+        "Konfirmasi penerimaan dan versi terbaru diperlukan.",
+      );
+      await assignment(db, user, p.pic, p.manager);
+      const ai = await analysis();
+      check(
+        cmd.aiStatus === ai.status,
+        409,
+        "Status AI berubah. Periksa kembali.",
+      );
+      await db.query(
+        "INSERT INTO review_cases(revision,secretary,book_hash,manifest_hash,ai_status) VALUES($1,$2,$3,$4,$5)",
+        [...key, manifestHash, ai.status],
+      );
+      await log("FORWARDED", {
+        bookHash,
+        manifestHash,
+        version,
+        aiStatus: ai.status,
+      });
+      return json({ forwarded: true });
+    }
+    case "DECIDE": {
+      check(cmd.method === "PAPER" ? recorder : director);
+      check(
+        forwarded && !data.id && version === cmd.version,
+        409,
+        "Keputusan sudah ada atau versi berubah.",
+      );
+      check(
+        cmd.method === "PAPER"
+          ? cmd.returned && has("PRINTED")
+          : !cmd.returned && !cmd.scan,
+        409,
+        "Periksa metode dan bukti cetak.",
+      );
+      let scan: Buffer | undefined;
+      if (cmd.scan) {
+        scan = Buffer.from(cmd.scan, "base64");
+        check(
+          scan.length <= 2097152 &&
+            scan.toString("base64") === cmd.scan &&
+            (await inspect({
+              name: "return.pdf",
+              mime: "application/pdf",
+              data: scan,
+            })) === "CLEAN",
+          422,
+          "Gunakan PDF contoh terverifikasi.",
+        );
+      }
+      await db.query(
+        "INSERT INTO director_decisions(revision,actor,book_hash,method,outcome,reason,scan,scan_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+        [
+          ...key,
+          cmd.method,
+          cmd.outcome,
+          cmd.reason,
+          scan,
+          scan ? digest(scan) : null,
+        ],
+      );
+      await db.query(
+        "INSERT INTO secretary_alerts(revision,secretary) VALUES($1,$2)",
+        [revision, data.secretary],
+      );
+      await log("DECIDED", {
+        version,
+        method: cmd.method,
+        outcome: cmd.outcome,
+        bookHash,
+      });
+      if (cmd.outcome === "APPROVED") {
+        await db.query("INSERT INTO stamp_jobs(revision) VALUES($1)", [
+          revision,
+        ]);
+        return { kind: "stamp" as const, revision };
+      }
+      return json({ outcome: cmd.outcome, released: false });
+    }
+  }
+}

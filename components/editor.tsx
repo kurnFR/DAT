@@ -200,7 +200,13 @@ export function Editor({
               ditolak. Maksimal 5 berkas, masing-masing 2 MB.
             </p>
             <div className="row flex-wrap">
-              {["proposal.pdf", "lampiran.jpg", "bukti.png"].map((name) => (
+              {[
+                "proposal.pdf",
+                "lampiran.jpg",
+                "bukti.png",
+                "kontrak-1.pdf",
+                "kontrak-2.pdf",
+              ].map((name) => (
                 <a key={name} href={"/api/samples/" + name} download>
                   <Download />
                   {name}

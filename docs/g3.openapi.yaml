@@ -1,0 +1,359 @@
+openapi: 3.1.0
+info:
+  title: DAT G3 synthetic review API
+  version: 0.3.0
+  description: Local simulation only. Send the configured Origin on every POST. No endpoint releases a result.
+servers:
+  - url: http://127.0.0.1:3000/api
+security:
+  - session: []
+paths:
+  /proposals/{id}/receive:
+    post:
+      operationId: acknowledgeSecretaryReceipt
+      parameters:
+        - {$ref: '#/components/parameters/Proposal'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirmed]
+              properties:
+                revision: {type: string, format: uuid}
+                confirmed: {const: true}
+      responses:
+        '200': {description: First receipt recorded once using server time}
+        '409': {description: Revision changed or unavailable}
+  /proposals/{id}/review:
+    post:
+      operationId: reviewCurrentRevision
+      description: |
+        Open the book using the G2 book endpoint first. Supply the exact
+        revision and X-Book-Hash. Only a verification attached to this PDF qualifies.
+        OPEN returns analysis, active layers, action times, decision and evidence state.
+        PAGE renders the requested page. ASK returns excerpts or an abstention.
+        SAVE appends the next layer version. RECEIVED and PRINTED confirm actions.
+        FORWARD freezes the manifest after acknowledgment of the current AI status.
+        DECIDE requires MFA and a matching version. PAPER requires returned=true,
+        a prior print confirmation and optionally a base64 synthetic PDF scan.
+        ELECTRONIC excludes paper fields. Approval requests stamping after commit.
+        FINAL returns the PDF. RETRY_STAMP reuses the decision. REVOKE requires
+        the CONTROL role, a current approval and an explicit reason.
+      parameters:
+        - {$ref: '#/components/parameters/Proposal'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Command'}
+      responses:
+        '200':
+          description: Scoped result, page image or final PDF
+          content:
+            application/json:
+              schema: {type: object}
+            image/png:
+              schema: {type: string, format: binary}
+            application/pdf:
+              schema: {type: string, format: binary}
+        '400': {description: Invalid command or missing confirmation}
+        '401': {description: Session no longer authorized}
+        '403': {description: Action outside role}
+        '404': {description: No proposal in scope}
+        '409': {description: Stale version, pending check or existing decision}
+        '422': {description: Integrity or citation failure}
+  /evidence/{token}:
+    post:
+      operationId: validateExactApprovalPDF
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[a-f0-9]{48}$'}
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: Only valid=true proves both exact content and active approval
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valid, matches, revoked]
+                properties:
+                  valid: {type: boolean}
+                  matches: {type: boolean}
+                  revoked: {type: boolean}
+        '403': {description: Reviewer credentials required}
+        '404': {description: Unknown or out-of-scope token}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: dat_session}
+  parameters:
+    Proposal: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    Revision:
+      type: string
+      format: uuid
+      pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+    BookHash:
+      type: string
+      pattern: ^[a-f0-9]{64}$
+    Version:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+    Command:
+      oneOf:
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          action:
+            type: string
+            enum:
+            - OPEN
+            - FINAL
+            - RETRY_STAMP
+        required:
+        - revision
+        - bookHash
+        - action
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          action:
+            type: string
+            const: PAGE
+          page:
+            type: integer
+            exclusiveMinimum: 0
+            maximum: 9007199254740991
+        required:
+        - revision
+        - bookHash
+        - action
+        - page
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          confirmed:
+            type: boolean
+            const: true
+          action:
+            type: string
+            enum:
+            - RECEIVED
+            - PRINTED
+        required:
+        - revision
+        - bookHash
+        - confirmed
+        - action
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          confirmed:
+            type: boolean
+            const: true
+          action:
+            type: string
+            const: FORWARD
+          aiStatus:
+            type: string
+            enum:
+            - READY
+            - UNAVAILABLE
+          version:
+            $ref: '#/components/schemas/Version'
+        required:
+        - revision
+        - bookHash
+        - confirmed
+        - action
+        - aiStatus
+        - version
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          action:
+            type: string
+            const: ASK
+          question:
+            type: string
+            minLength: 1
+            maxLength: 300
+          page:
+            type: integer
+            exclusiveMinimum: 0
+            maximum: 9007199254740991
+        required:
+        - revision
+        - bookHash
+        - action
+        - question
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          action:
+            type: string
+            const: SAVE
+          version:
+            $ref: '#/components/schemas/Version'
+          marks:
+            maxItems: 60
+            type: array
+            items:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - PEN
+                  - SIGN
+                  - HIGHLIGHT
+                  - STRIKE
+                  - AI
+                color:
+                  type: string
+                  enum:
+                  - teal
+                  - gold
+                  - red
+                  - blue
+                page:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                points:
+                  minItems: 2
+                  maxItems: 400
+                  type: array
+                  items:
+                    type: array
+                    prefixItems:
+                    - type: number
+                      minimum: 0
+                      maximum: 1
+                    - type: number
+                      minimum: 0
+                      maximum: 1
+                    items: false
+                    minItems: 2
+                    maxItems: 2
+                quote:
+                  type: string
+                  maxLength: 300
+              required:
+              - kind
+              - color
+              - page
+              - points
+              additionalProperties: false
+          note:
+            type: string
+            maxLength: 1500
+        required:
+        - revision
+        - bookHash
+        - action
+        - version
+        - marks
+        - note
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          confirmed:
+            type: boolean
+            const: true
+          action:
+            type: string
+            const: DECIDE
+          version:
+            $ref: '#/components/schemas/Version'
+          method:
+            type: string
+            enum:
+            - PAPER
+            - ELECTRONIC
+          outcome:
+            type: string
+            enum:
+            - APPROVED
+            - REJECTED
+            - REVISION_REQUIRED
+          reason:
+            default: ''
+            type: string
+            maxLength: 500
+          returned:
+            type: boolean
+            const: true
+          scan:
+            type: string
+            minLength: 1
+            maxLength: 2800000
+        required:
+        - revision
+        - bookHash
+        - confirmed
+        - action
+        - version
+        - method
+        - outcome
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            $ref: '#/components/schemas/Revision'
+          bookHash:
+            $ref: '#/components/schemas/BookHash'
+          confirmed:
+            type: boolean
+            const: true
+          action:
+            type: string
+            const: REVOKE
+          reason:
+            type: string
+            minLength: 1
+            maxLength: 500
+        required:
+        - revision
+        - bookHash
+        - confirmed
+        - action
+        - reason
+        additionalProperties: false

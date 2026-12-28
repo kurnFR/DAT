@@ -1,6 +1,6 @@
 # DAT development plan v7.3
 
-[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02E](docs/G2.md) support synthetic book assembly, verification, correction, source revisions, account lifecycle and offline scanning. G2 acceptance remains open pending D1, D2, D5 and real evidence. Gates G3–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
+[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02E](docs/G2.md) support synthetic book assembly, verification, correction, source revisions, account lifecycle and offline scanning. G2 acceptance remains open pending D1, D2, D5 and real evidence. [G3](docs/G3.md) implements a synthetic decision cycle, local OCR, extractive assistance, protected PDF evidence and internal alerts. G3 acceptance requires business and security review. G4–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
 
 The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner combines the sample allowlist with an isolated marker check or an offline ClamAV test signature. The source resolves fixed fixture references and cannot initiate network downloads.
 
@@ -138,12 +138,23 @@ Use the [single acceptance matrix](DAT_MASTER_PRD.md#7-acceptance-matrix) for FR
 | Package | Dependency | Deliverable and proof |
 |---|---|---|
 | 02A | G1 snapshots | Assemble approved fixture HTML, PDF, JPG and PNG in manifest order. Validate bytes, count pages, preserve file hashes and store one immutable versioned PDF per revision |
-| 02B | 02A | Scoped book retrieval, Secretary preview, explicit verification bound to the book, audit and blocked missing or corrupt input. No Forward before G3 |
+| 02B | 02A | Scoped book retrieval, Secretary preview, explicit verification bound to the book, audit and blocked missing or corrupt input. G3 adds Forward |
 | 02C | D1 for live sandbox | Signed source contract, nonzero revision fixtures, missing or changed input, correction rules, source lock and reconciliation. Final release loop remains G4 |
 | 02D | D5 for enterprise provider | Identity activation, reset, revocation, sync and verified federation, mapping denials, Entra sandbox and recovery |
 | 02E | D1, D2, D5 and prior packages | Approved source, real scanner and isolation controls, negative access tests, performance samples and Secretary walkthrough. Collect sign-offs |
 
 The [G2 runbook](docs/G2.md) distinguishes automated simulation from pending D1, D2 and D5 approvals. Preserve the G1 boundaries while synthetic. Management dependencies, evidence and decision owners are in [PRD Section 6](DAT_MASTER_PRD.md#6-project-management). Gate acceptance is separate from implementing a work package.
+
+### G3 implementation and remaining evidence
+
+| Scope | Synthetic implementation | Outstanding before pilot |
+|---|---|---|
+| Secretary and Director review | Immutable book access, server times, review layers, chat excerpts, version comparison and explicit forwarding | OCR quality benchmark, physical stylus, correction and print walkthrough |
+| Decision | MFA personal Director, separate managed paper recorder, one decision and one internal alert per revision | D4 authority, managed-account and evidence review |
+| Verification | Approval stamp job, random QR reference, exact byte verification, scoped revocation and manual retry | D4 retention, encryption and signing policy, recovery drills |
+| AI | Local Tesseract and extractive retrieval only, approved synthetic turnover view, abstention on external prices | D6, model commissioning, approved connectors and AT-70 |
+
+Use [the demo API](docs/g3.openapi.yaml) and [operator guide](docs/G3.md). G4 owns release, Hold, scheduler and external delivery. Do not treat the G2 CLI fixture as an actual release acknowledgment.
 
 ## 7. Repository and change control
 
