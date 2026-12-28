@@ -1,0 +1,65 @@
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
+import { digest } from "./db.ts";
+
+export type Upload = { name: string; mime: string; data: Buffer; ref?: string };
+async function samples() {
+  const pdf = await PDFDocument.create();
+  pdf.setCreationDate(new Date("2026-01-01T00:00Z"));
+  pdf.setModificationDate(new Date("2026-01-01T00:00Z"));
+  const page = pdf.addPage([595, 842]);
+  page.drawText("DAT  /  DOKUMEN SIMULASI", { x: 55, y: 750, size: 18 });
+  page.drawText("Perlengkapan ruang kerja - 12 unit", {
+    x: 55,
+    y: 690,
+    size: 15,
+  });
+  page.drawText("Simulasi persetujuan PIC dan Manajer", {
+    x: 55,
+    y: 640,
+    size: 12,
+  });
+  const img = sharp({
+    create: { width: 256, height: 128, channels: 3, background: "#0c8978" },
+  });
+  return [
+    {
+      name: "proposal.pdf",
+      mime: "application/pdf",
+      data: Buffer.from(await pdf.save()),
+    },
+    {
+      name: "lampiran.jpg",
+      mime: "image/jpeg",
+      data: await img.jpeg().toBuffer(),
+    },
+    { name: "bukti.png", mime: "image/png", data: await img.png().toBuffer() },
+  ];
+}
+let cache: ReturnType<typeof samples> | undefined;
+export function fixtures() {
+  return (cache ??= samples());
+}
+
+// No AV engine in G1. Only exact generated samples pass this isolated demo.
+export async function inspect(file: Upload) {
+  const { name, mime, data } = file;
+  const type = name.toLowerCase().split(".").pop();
+  const allowed =
+    (type === "pdf" &&
+      mime === "application/pdf" &&
+      data.subarray(0, 5).toString() === "%PDF-") ||
+    ((type === "jpg" || type === "jpeg") &&
+      mime === "image/jpeg" &&
+      data.subarray(0, 3).toString("hex") === "ffd8ff") ||
+    (type === "png" &&
+      mime === "image/png" &&
+      data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a");
+  if (!allowed || !/^[^/\\\x00-\x1f]{1,96}\.[a-zA-Z]+$/.test(name))
+    return "INVALID";
+  return (await fixtures()).some(
+    (f) => f.mime === mime && digest(f.data) === digest(data),
+  )
+    ? "CLEAN"
+    : "QUARANTINED";
+}
