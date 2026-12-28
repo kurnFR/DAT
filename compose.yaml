@@ -1,0 +1,19 @@
+name: dat-g1
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dat_g1
+      POSTGRES_USER: dat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run npm run setup:demo and pass --env-file .env.local}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - dat_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dat -d dat_g1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  dat_pg:

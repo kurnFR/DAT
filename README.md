@@ -2,15 +2,29 @@
 
 DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang di unit asal selesai. Sekretaris memeriksa berkas, Direktur memutuskan, lalu DAT merilis hasil sesuai kebijakan. Keputusan dan rilis dicatat terpisah.
 
-**Status 28 Desember 2026** — PRD v7.2 siap ditinjau untuk memulai pengembangan. Repositori berisi dokumen perencanaan. Aplikasi, migrasi, uji integrasi dan deployment belum tersedia.
+**Status 28 Desember 2026** — G1 (01A–01E) tersedia untuk uji lokal dengan data sintetis. Batas G1 adalah verifikasi Sekretaris. Persetujuan Direktur, pengiriman ke sistem luar dan deployment produksi belum diaktifkan.
 
-## Mulai di sini
+## Menjalankan G1
+
+Gunakan Node.js 24.10+ seri 24 dan Docker Compose v2. Ikuti [panduan G1](docs/G1.md) untuk akun, contoh unggahan, pengujian dan pemulihan.
+
+```bash
+npm ci
+npm run setup:demo
+docker compose --env-file .env.local up -d --wait
+npm run migrate
+npm run dev
+```
+
+Buka [DAT lokal](http://127.0.0.1:3000) sebagai SECRETARY-A dengan kata sandi akun dari file privat `.env.local`. Jalankan `npm run demo:source` di terminal kedua lalu pilih **Muat ulang**. Untuk unggah manual gunakan berkas contoh dalam formulir. File lain akan ditolak atau dikarantina.
+
+## Dokumen acuan
 
 - [PRD utama](DAT_MASTER_PRD.md) menetapkan ruang lingkup dan kriteria penerimaan. Gunakan bagian 1–4. Bagian 5 dan dokumen Word v6.2 merupakan arsip.
 - [Versi Word](DAT_MASTER_PRD.docx) memuat bagian aktif yang sama untuk rapat dan persetujuan pemangku kepentingan.
 - [Rencana pengembangan](DAT_MASTER_DEVELOPMENT.md) merinci pekerjaan pertama, perubahan status, kontrak integrasi usulan, skenario uji dan keputusan yang masih terbuka.
 
-## Dua jalur pilot
+## Dua jalur pilot yang dituju
 
 | Tahap | Aplikasi kantor pusat | Unggah manual |
 |---|---|---|
@@ -19,6 +33,6 @@ DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang
 | Keputusan | Elektronik atau pencatatan keputusan kertas | Elektronik atau pencatatan keputusan kertas |
 | Rilis | DAT mengirim hasil ke aplikasi asal dan menunggu konfirmasi penerimaan sebelum notifikasi eksternal | PIC dan Manajer melihat hasil di DAT tanpa menunggu aplikasi lain |
 
-**Contoh alur revisi.** Direktur memilih Minta Revisi tanpa mengetik alasan. Sekretaris menerima pemberitahuan internal dan melengkapi alasan sebelum merilis secara manual. PIC dapat mengirim revisi dengan ID DAT yang sama setelah hasil tersedia. Dokumen dan keputusan sebelumnya tetap dapat diaudit.
+**Contoh alur revisi untuk tahap setelah G1.** Direktur memilih Minta Revisi tanpa mengetik alasan. Sekretaris menerima pemberitahuan internal dan melengkapi alasan sebelum merilis secara manual. PIC dapat mengirim revisi dengan ID DAT yang sama setelah hasil tersedia. Dokumen dan keputusan sebelumnya tetap dapat diaudit.
 
 Pekerjaan awal menggunakan data sintetis untuk membuktikan kedua jalur masuk, pencegahan duplikasi dan pembatasan akses antardepartemen. Jangan memasukkan proposal asli, kredensial, alamat sistem internal atau data pribadi ke repositori publik ini.

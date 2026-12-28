@@ -1,6 +1,8 @@
 # DAT development plan v7.2
 
-[PRD sections 1–4](DAT_MASTER_PRD.md) govern the pilot. Status on 28 December 2026 is **planned**. No running service, migration, production credential or passing application test is implied.
+[PRD sections 1–4](DAT_MASTER_PRD.md) govern the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. G2–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
+
+The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner uses an exact synthetic sample allowlist. The source resolves fixed fixture references and cannot initiate network downloads.
 
 ## 1. Start with two submissions and one inbox
 
@@ -209,6 +211,6 @@ These entries remain open. Owner roles are proposed. Record the named approver, 
 
 ## 8. Repository and change control
 
-Keep the application and API in `app/`, domain and adapters in `lib/`, migrations in `db/migrations/`, automated tests in `tests/`, deployment files in `deploy/`, API contracts, decisions and runbooks in `docs/`, and checks in `.github/workflows/`. These directories are planned.
+Keep the application and API in `app/`, domain and adapters in `lib/`, migrations in `db/migrations/`, automated tests in `tests/`, deployment files in `deploy/`, API contracts, decisions and runbooks in `docs/`, and checks in `.github/workflows/`. The deploy directory remains planned. G1 uses the root compose.yaml for the development database.
 
 Use feature branches and review against main. Update both master documents, the Word mirror and traceability together for changed requirements. Include affected OpenAPI, migrations, automated tests, security impact and rollback notes. Keep real samples, keys, tenant identifiers and approvals with personal data outside the public repository. Tag complete integrated releases with source, migrations, test instructions, example configuration and deployment documentation. Preserve history in Git.

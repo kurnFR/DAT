@@ -1,0 +1,31 @@
+name: G1 synthetic intake
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run setup:demo
+      - run: docker compose --env-file .env.local up -d --wait
+      - run: npm run migrate && npm run migrate
+      - run: npm run check && npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - if: always() && hashFiles('.env.local') != ''
+        run: docker compose --env-file .env.local down

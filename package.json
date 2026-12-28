@@ -1,0 +1,45 @@
+{
+  "name": "dat-g1",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24.10.0 <25"
+  },
+  "scripts": {
+    "dev": "next dev --webpack -H 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "next start -H 127.0.0.1",
+    "check": "tsc --noEmit",
+    "setup:demo": "node scripts/setup.mjs",
+    "migrate": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/migrate.ts",
+    "test": "node --env-file-if-exists=.env.local --experimental-strip-types --test tests/*.test.ts",
+    "test:e2e": "node --env-file-if-exists=.env.local tests/browser.mjs",
+    "demo:source": "node --env-file-if-exists=.env.local scripts/source.mjs"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.15",
+    "lucide-react": "^0.577.0",
+    "next": "16.5.3",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.16.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sharp": "0.35.6",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.2.0",
+    "@types/node": "^24",
+    "@types/pg": "^8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "playwright": "^1.58.0",
+    "prettier": "^3.7.0",
+    "tailwindcss": "^4.2.0",
+    "typescript": "~5.9.3"
+  },
+  "type": "module",
+  "overrides": {
+    "sharp": "$sharp"
+  }
+}

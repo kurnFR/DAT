@@ -1,0 +1,449 @@
+"use client";
+import { useState, useEffect } from "react";
+import {
+  Archive,
+  BriefcaseBusiness,
+  ChevronRight,
+  CheckCircle2,
+  FileText,
+  Inbox,
+  Plus,
+  Clock3,
+  RefreshCw,
+  Search,
+  LogOut,
+  CloudUpload,
+  FolderOpen,
+  Building2,
+  ChevronDown,
+  Layers,
+  FlaskConical,
+} from "lucide-react";
+import {
+  Draft,
+  State,
+  Detail,
+  blank,
+  roles,
+  date,
+  errorText,
+  label,
+  api,
+} from "../lib/client";
+import { Editor } from "../components/editor";
+import { Review, Status } from "../components/review";
+function Logo() {
+  return (
+    <div className="brand row">
+      <span>
+        <Layers size={23} />
+      </span>
+      DAT
+    </div>
+  );
+}
+function Login({ reload }: { reload: () => Promise<void> }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <main className="login">
+      <section>
+        <Logo />
+        <div className="eyebrow">Director Approval Tracker</div>
+        <h1>Masuk ke ruang kerja</h1>
+        <p>Gunakan akun simulasi dari departemen Anda.</p>
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              await api(
+                "login",
+                Object.fromEntries(new FormData(e.currentTarget)),
+              );
+              await reload();
+            } catch (e) {
+              setError(errorText(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            Akun
+            <select aria-label="Akun" name="id">
+              {["A", "B"].map((team) => (
+                <optgroup
+                  label={team === "A" ? "Komersial" : "Operasional"}
+                  key={team}
+                >
+                  {["SECRETARY", "PIC", "PIC2", "MANAGER"].map((id) => (
+                    <option key={id}>
+                      {id}-{team}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <label>
+            Kata sandi
+            <input
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+            />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>
+            {busy ? "Memeriksa…" : "Masuk"}
+            <ChevronRight />
+          </button>
+        </form>
+        <p className="row hint">
+          <FlaskConical />
+          Lingkungan uji dengan data sintetis
+        </p>
+      </section>
+    </main>
+  );
+}
+export default function Home() {
+  const [data, setData] = useState<State | null>(),
+    [error, setError] = useState(""),
+    [note, setNote] = useState("");
+  const [draft, setDraft] = useState<Draft>(),
+    [item, setItem] = useState<Detail>();
+  const [tab, setTab] = useState("inbox"),
+    [search, setSearch] = useState(""),
+    [filter, setFilter] = useState("all"),
+    [channel, setChannel] = useState("all");
+  const [busy, setBusy] = useState(false);
+  const reset = () => {
+    setDraft(undefined);
+    setItem(undefined);
+    setSearch("");
+    setFilter("all");
+    setChannel("all");
+    setTab("inbox");
+    setNote("");
+    setError("");
+  };
+  const reload = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      setData(await api<State>("inbox"));
+    } catch (e) {
+      setData(null);
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    const expire = () => {
+      reset();
+      setData(null);
+    };
+    window.addEventListener("expired", expire);
+    void reload();
+    return () => window.removeEventListener("expired", expire);
+  }, []);
+  if (data === undefined)
+    return <main className="login">Membuka ruang kerja…</main>;
+  if (!data) return <Login reload={reload} />;
+  const { user, items, drafts, people } = data;
+  const edit = people.length > 0;
+  const finish = (message: string) => {
+    reset();
+    setNote(message);
+    void reload();
+  };
+  const open = async (id: string) => {
+    try {
+      setError("");
+      setItem(await api<Detail>("proposals/" + id));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  const visible = items.filter(
+    (p) =>
+      (filter === "all" || p.verified === (filter === "done")) &&
+      (channel === "all" || p.channel === channel) &&
+      [p.title, p.number, p.owner, label(p)]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
+  const verified = items.filter((i) => i.verified).length;
+  const stats = [
+    { name: "Semua proposal", value: items.length, id: "all", icon: Archive },
+    {
+      name: "Perlu verifikasi",
+      value: items.length - verified,
+      id: "wait",
+      icon: Clock3,
+    },
+    { name: "Terverifikasi", value: verified, id: "done", icon: CheckCircle2 },
+  ];
+  return (
+    <>
+      <nav>
+        <div className="wrap row justify-between">
+          <Logo />
+          <div className="tabs row">
+            <button
+              aria-pressed={tab === "inbox"}
+              onClick={() => setTab("inbox")}
+            >
+              <Inbox />
+              Kotak masuk
+            </button>
+            {edit && (
+              <button
+                aria-pressed={tab === "draft"}
+                onClick={() => setTab("draft")}
+              >
+                <FolderOpen />
+                Draf saya <small>{drafts.length}</small>
+              </button>
+            )}
+          </div>
+          <div className="profile row">
+            <span className="avatar">
+              {user.name
+                .split(" ")
+                .map((w) => w[0])
+                .join("")}
+            </span>
+            <div>
+              <strong>{user.name}</strong>
+              <p>
+                {roles[user.role]} · {user.department}
+              </p>
+            </div>
+            <button
+              className="icon"
+              aria-label="Keluar"
+              title="Keluar"
+              onClick={async () => {
+                try {
+                  await api("logout", {});
+                  reset();
+                  setData(null);
+                } catch (e) {
+                  setError(errorText(e));
+                }
+              }}
+            >
+              <LogOut />
+            </button>
+          </div>
+        </div>
+      </nav>
+      <main className="wrap">
+        <div className="title row justify-between">
+          <div>
+            <div className="eyebrow row">
+              <span className="dot" />
+              Simulasi · {user.department}
+            </div>
+            <h1>{tab === "inbox" ? "Kotak masuk" : "Draf saya"}</h1>
+          </div>
+          {edit && (
+            <button
+              className="primary"
+              onClick={() =>
+                setDraft({
+                  id: crypto.randomUUID(),
+                  version: 0,
+                  fields: {
+                    ...blank,
+                    pic: people[0].id,
+                    manager: people[0].manager,
+                  },
+                  files: [],
+                })
+              }
+            >
+              <Plus />
+              Proposal baru
+            </button>
+          )}
+        </div>
+        {note && <p role="status">{note}</p>}
+        {error && (
+          <p role="alert">
+            {error} <button onClick={reload}>Coba lagi</button>
+          </p>
+        )}
+        {tab === "inbox" ? (
+          <>
+            <section className="stats">
+              {stats.map((s) => (
+                <button
+                  key={s.id}
+                  aria-pressed={filter === s.id}
+                  className={"stat " + s.id}
+                  onClick={() => setFilter(s.id)}
+                >
+                  <span>
+                    <s.icon />
+                  </span>
+                  {s.name}
+                  <b>{s.value}</b>
+                </button>
+              ))}
+            </section>
+            <section className="panel">
+              <div className="tools row">
+                <div className="search">
+                  <Search />
+                  <input
+                    aria-label="Cari proposal"
+                    placeholder="Cari judul, nomor, atau PIC"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <div className="select">
+                  <select
+                    aria-label="Jalur masuk"
+                    value={channel}
+                    onChange={(e) => setChannel(e.target.value)}
+                  >
+                    <option value="all">Semua jalur</option>
+                    <option value="MANUAL">Manual</option>
+                    <option value="SOURCE">Aplikasi pusat</option>
+                  </select>
+                  <ChevronDown />
+                </div>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setNote("");
+                    void reload();
+                  }}
+                  aria-label="Muat ulang"
+                  title="Muat ulang"
+                  className="secondary"
+                >
+                  <RefreshCw className={busy ? "animate-spin" : ""} />
+                </button>
+              </div>
+              <div className="gridrow head">
+                <span>Proposal</span>
+                <span>Jalur masuk</span>
+                <span>PIC</span>
+                <span>Dikirim</span>
+                <span>Status</span>
+              </div>
+              {visible.map((i) => (
+                <button
+                  className="gridrow record"
+                  key={i.id}
+                  onClick={() => open(i.id)}
+                >
+                  <span className="row subject">
+                    <span className="paper">
+                      <FileText />
+                    </span>
+                    <span>
+                      <strong>{i.title}</strong>
+                      <small>
+                        {label(i)} · R{i.revision_no} · {i.number}
+                      </small>
+                    </span>
+                  </span>
+                  <span className="row source">
+                    {i.channel === "MANUAL" ? <CloudUpload /> : <Building2 />}
+                    {i.channel === "MANUAL" ? "Manual" : "Aplikasi pusat"}
+                  </span>
+                  <span className="owner">{i.owner}</span>
+                  <span className="time">{date(i.created_at)}</span>
+                  <Status done={i.verified} />
+                  <ChevronRight className="go" />
+                </button>
+              ))}
+              {!visible.length && (
+                <div className="empty">
+                  <Inbox />
+                  <h3>
+                    {items.length ? "Tidak ada hasil" : "Belum ada proposal"}
+                  </h3>
+                  {items.length ? (
+                    <button
+                      onClick={() => {
+                        setFilter("all");
+                        setChannel("all");
+                        setSearch("");
+                      }}
+                    >
+                      Hapus filter
+                    </button>
+                  ) : (
+                    <p>Proposal yang dikirim akan muncul di sini.</p>
+                  )}
+                </div>
+              )}
+              <footer>
+                {visible.length} dari {items.length} proposal
+              </footer>
+            </section>
+          </>
+        ) : (
+          <section className="panel">
+            {drafts.map((d) => (
+              <button
+                className="draft row"
+                key={d.id}
+                onClick={() => setDraft(d)}
+              >
+                <BriefcaseBusiness />
+                <span className="grow">
+                  {d.fields.title}
+                  <small>
+                    {d.fields.number} · {d.files.length} berkas
+                  </small>
+                </span>
+                {d.files.some((f) => f.scan !== "CLEAN") && "Karantina"}
+                <ChevronRight />
+              </button>
+            ))}
+            {!drafts.length && (
+              <p className="empty">Belum ada draf tersimpan.</p>
+            )}
+          </section>
+        )}
+        <p className="hint row bottom">
+          <FlaskConical />
+          Data sintetis · Verifikasi Sekretaris adalah tahap terakhir pada G1.
+        </p>
+      </main>
+      {draft && (
+        <Editor
+          draft={draft}
+          people={people}
+          close={() => {
+            setDraft(undefined);
+            void reload();
+          }}
+          finish={finish}
+          refresh={reload}
+        />
+      )}
+      {item && (
+        <Review
+          item={item}
+          canVerify={user.role === "SECRETARY"}
+          close={() => setItem(undefined)}
+          finish={finish}
+        />
+      )}
+    </>
+  );
+}

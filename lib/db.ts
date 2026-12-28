@@ -1,0 +1,79 @@
+import pg, { type PoolClient } from "pg";
+import { argon2, createHash } from "node:crypto";
+export function digest(input: string | Buffer) {
+  return createHash("sha256").update(input).digest("hex");
+}
+export function passwordHash(password: string, nonce: Buffer) {
+  return new Promise<Buffer>((resolve, reject) =>
+    argon2(
+      "argon2id",
+      {
+        message: password,
+        nonce,
+        memory: 19456,
+        passes: 2,
+        parallelism: 1,
+        tagLength: 32,
+      },
+      (err, hash) => (err ? reject(err) : resolve(hash)),
+    ),
+  );
+}
+export function demoPassword(id: string) {
+  if (!/^(SECRETARY|PIC2?|MANAGER)-[AB]$/.test(id))
+    throw Error("Unknown fixture");
+  const password = process.env["DAT_PASSWORD_" + id.replace("-", "_")];
+  if (!password || password.length < 16) throw Error("Run setup:demo first");
+  return password;
+}
+export function config() {
+  const { DAT_MODE, DATABASE_URL, DAT_SOURCE_TOKEN, DAT_ORIGIN } = process.env;
+  if (
+    DAT_MODE !== "synthetic" ||
+    !DATABASE_URL ||
+    !DAT_SOURCE_TOKEN ||
+    DAT_SOURCE_TOKEN.length < 32 ||
+    DAT_ORIGIN !== "http://127.0.0.1:3000"
+  )
+    throw Error("Incomplete synthetic configuration");
+  const db = new URL(DATABASE_URL);
+  if (
+    db.hostname !== "127.0.0.1" ||
+    db.pathname !== "/dat_g1" ||
+    db.search ||
+    db.protocol !== "postgres:" ||
+    db.username !== "dat" ||
+    db.port !== "55432"
+  )
+    throw Error("Expected isolated DAT database");
+  return {
+    url: DATABASE_URL,
+    token: DAT_SOURCE_TOKEN,
+    origin: DAT_ORIGIN,
+  };
+}
+const globalDB = globalThis as typeof globalThis & { datPool?: pg.Pool };
+export function pool() {
+  return (globalDB.datPool ??= new pg.Pool({
+    connectionString: config().url,
+    max: 10,
+    connectionTimeoutMillis: 5000,
+    statement_timeout: 12000,
+    idleTimeoutMillis: 2000,
+  }));
+}
+export type DB = PoolClient;
+export async function tx<T>(fn: (db: DB) => Promise<T>) {
+  const db = await pool().connect();
+  try {
+    await db.query("BEGIN");
+    const result = await fn(db);
+    await db.query("COMMIT");
+    return result;
+  } catch (e) {
+    await db.query("ROLLBACK");
+    throw e;
+  } finally {
+    db.release();
+  }
+}
