@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-export type Domain = "INTAKE" | "ENTRA" | "SOURCE";
+export type Domain = "INTAKE" | "ENTRA" | "SOURCE" | "CALLBACK" | "ACK";
 export function sign(domain: Domain, value: string) {
   const secret = process.env["DAT_SIGN_" + domain];
   if (!secret || secret.length < 32 || process.env.DAT_MODE !== "synthetic")

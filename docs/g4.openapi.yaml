@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: DAT G4 synthetic distribution
+  version: 0.4.0
+  description: Local only. Every POST requires the configured Origin and an active session. Callback, ACK, policy configuration and provider simulation have no browser endpoint.
+servers:
+  - url: http://127.0.0.1:3000/api
+security:
+  - session: []
+paths:
+  /proposals/{id}/release:
+    post:
+      operationId: releaseCommand
+      description: |
+        Secretary only. Read the current proposal first. Bind revision and decisionId to the displayed result.
+        A negative outcome always requires a nonblank reason. HOLD and RESUME require the latest holdVersion.
+        REPLAY references a retryable job and its original revision. Repeat identical commands with the same commandId.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Command'}
+      responses:
+        '200':
+          description: Committed action or exact replay. Integrated publication still requires ACK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, replay]
+                properties:
+                  ok: {const: true}
+                  replay: {type: boolean}
+        '400': {description: Invalid or missing confirmation or fields}
+        '401': {description: Session expired}
+        '403': {description: Scope or role denied}
+        '404': {description: No matching proposal or revision}
+        '409': {description: Conflicting state, stale revision, missing evidence, assignment change or reused command}
+        '422': {description: Secretary reason missing for a negative outcome}
+  /results/{revision}:
+    get:
+      operationId: downloadPublishedApproval
+      parameters:
+        - name: revision
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Exact stamped PDF for the assigned PIC or Manager after publication
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '401': {description: Session expired}
+        '403': {description: Role denied}
+        '404': {description: Unavailable, unpublished, revoked or out of scope}
+  /consent:
+    post:
+      operationId: setSyntheticWhatsAppPreference
+      description: Applies only to the authenticated PIC or Manager. No external call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        '200': {description: Preference recorded}
+        '400': {description: Invalid preference}
+        '401': {description: Session expired}
+        '403': {description: Role denied}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: dat_session}
+  schemas:
+    Command:
+      oneOf:
+      - type: object
+        properties:
+          revision:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          commandId:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          confirmed:
+            type: boolean
+            const: true
+          action:
+            type: string
+            enum:
+            - HOLD
+            - RESUME
+          reason:
+            type: string
+            minLength: 1
+            maxLength: 500
+          holdVersion:
+            type: string
+            pattern: ^\d+$
+        required:
+        - revision
+        - commandId
+        - confirmed
+        - action
+        - reason
+        - holdVersion
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          commandId:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          confirmed:
+            type: boolean
+            const: true
+          action:
+            type: string
+            const: RELEASE
+          reason:
+            type: string
+            maxLength: 500
+          decisionId:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        required:
+        - revision
+        - commandId
+        - confirmed
+        - action
+        - reason
+        - decisionId
+        additionalProperties: false
+      - type: object
+        properties:
+          revision:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          commandId:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          confirmed:
+            type: boolean
+            const: true
+          action:
+            type: string
+            const: REPLAY
+          job:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          reason:
+            type: string
+            minLength: 1
+            maxLength: 500
+        required:
+        - revision
+        - commandId
+        - confirmed
+        - action
+        - job
+        - reason
+        additionalProperties: false

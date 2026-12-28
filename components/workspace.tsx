@@ -481,7 +481,15 @@ export function Workspace({
         {error && <p role="alert">{error}</p>}
         {data.outcome && (
           <section className="decision-note">
-            <h3>{pendingLabels[data.revoked_at ? "REVOKED" : data.outcome]}</h3>
+            <h3>
+              {data.revoked_at
+                ? pendingLabels.REVOKED
+                : item.completed_at
+                  ? "Hasil dirilis"
+                  : item.released_at
+                    ? "Menunggu ACK"
+                    : pendingLabels[data.outcome]}
+            </h3>
             <p>
               {data.method === "PAPER"
                 ? "Kertas · dicatat oleh"

@@ -98,11 +98,13 @@ export function Editor({
   return (
     <Sheet
       title={
-        fields.correction
-          ? "Koreksi berkas"
-          : draft.version
-            ? "Edit draf"
-            : "Proposal baru"
+        fields.resubmission
+          ? "Ajukan revisi " + fields.resubmission.next
+          : fields.correction
+            ? "Koreksi berkas"
+            : draft.version
+              ? "Edit draf"
+              : "Proposal baru"
       }
       subtitle="Unggah manual"
       close={() => {
@@ -124,7 +126,7 @@ export function Editor({
             <input
               required
               maxLength={140}
-              readOnly={!!fields.correction}
+              readOnly={!!(fields.correction || fields.resubmission)}
               value={fields.title}
               onChange={(e) => change({ title: e.target.value })}
               placeholder="Contoh: Perlengkapan ruang kerja"
@@ -136,7 +138,7 @@ export function Editor({
               <input
                 required
                 maxLength={55}
-                readOnly={!!fields.correction}
+                readOnly={!!(fields.correction || fields.resubmission)}
                 value={fields.number}
                 onChange={(e) => change({ number: e.target.value })}
                 placeholder="PR-001"
@@ -147,7 +149,7 @@ export function Editor({
               <input
                 required
                 maxLength={60}
-                readOnly={!!fields.correction}
+                readOnly={!!(fields.correction || fields.resubmission)}
                 value={fields.category}
                 onChange={(e) => change({ category: e.target.value })}
               />
@@ -157,7 +159,7 @@ export function Editor({
             <label>
               PIC
               <select
-                disabled={!!fields.correction}
+                disabled={!!(fields.correction || fields.resubmission)}
                 value={fields.pic}
                 onChange={(e) =>
                   change({
@@ -184,6 +186,26 @@ export function Editor({
               />
             </label>
           </div>
+          {fields.resubmission && (
+            <label>
+              Catatan perubahan
+              <input
+                maxLength={500}
+                value={fields.resubmission.note}
+                onChange={(e) =>
+                  change({
+                    resubmission: {
+                      ...fields.resubmission!,
+                      note: e.target.value,
+                    },
+                  })
+                }
+              />
+              <small>
+                Lampirkan bukti persetujuan PIC dan Manajer yang baru.
+              </small>
+            </label>
+          )}
           <label>
             Referensi persetujuan awal
             <input
@@ -292,7 +314,9 @@ export function Editor({
               className="primary"
               value="send"
               disabled={
-                !fields.evidence.trim() || (!files.length && !saved.length)
+                (fields.resubmission && !fields.resubmission.note.trim()) ||
+                !fields.evidence.trim() ||
+                (!files.length && !saved.length)
               }
             >
               Kirim proposal

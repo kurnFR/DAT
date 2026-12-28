@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: DAT synthetic G2 API
   version: 0.2.0
-  description: Local demo only. Browser POST requests require the configured Origin. No real identity or release endpoint.
+  description: Local demo only. Browser POST requests require the configured Origin. See g4.openapi.yaml for the synthetic release actions.
 servers:
   - url: http://127.0.0.1:3000/api
 paths:
@@ -59,7 +59,7 @@ paths:
               properties:
                 fields:
                   type: string
-                  description: JSON with id, version, pic, manager, title, category, number and evidence. Optional correction object contains proposal and revision UUIDs.
+                  description: JSON with id, version, pic, manager, title, category, number and evidence. Optional correction contains proposal and revision UUIDs. For a new manual revision use resubmission instead, with proposal and revision UUIDs, next integer and note. Submission requires a completed negative result, a change note and new approval evidence.
                 files:
                   type: array
                   maxItems: 5

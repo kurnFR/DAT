@@ -13,6 +13,7 @@ async function render(
     decided_at: Date;
     pdf: Buffer;
     book_hash: string;
+    stamp: string;
   },
   token: string,
 ) {
@@ -20,7 +21,7 @@ async function render(
   const page = doc.addPage([595, 842]);
   const ink = rgb(0.07, 0.16, 0.28);
   page.drawText("DAT   /   APPROVED", { x: 48, y: 744, size: 24, color: ink });
-  page.drawText("SIMULASI  -  BUKTI INTERNAL", {
+  page.drawText(d.stamp + "  -  BUKTI INTERNAL", {
     x: 48,
     y: 710,
     size: 13,
@@ -74,9 +75,9 @@ export async function stamp(revision: string) {
     return await tx(async (db) => {
       const job = (
         await db.query(
-          `SELECT d.id,d.method,d.decided_at,d.book_hash,r.proposal,r.revision_no,b.pdf
+          `SELECT d.id,d.method,d.decided_at,d.book_hash,r.proposal,r.revision_no,b.pdf,pol.settings->>'stamp' stamp
     FROM stamp_jobs j JOIN director_decisions d USING(revision) JOIN books b USING(revision) JOIN revisions r ON r.id=j.revision
-    WHERE j.revision=$1 AND d.outcome='APPROVED' FOR UPDATE OF j`,
+    JOIN revision_policies rp ON rp.revision=j.revision JOIN release_policies pol USING(version) WHERE j.revision=$1 AND d.outcome='APPROVED' FOR UPDATE OF j`,
           [revision],
         )
       ).rows[0];
@@ -118,15 +119,24 @@ export async function validateArtifact(
   token: string,
   bytes: Buffer,
 ) {
-  check(["SECRETARY", "DIRECTOR", "RECORDER", "CONTROL"].includes(user.role));
+  check(
+    ["SECRETARY", "DIRECTOR", "RECORDER", "CONTROL", "PIC", "MANAGER"].includes(
+      user.role,
+    ),
+  );
   const item = (
     await db.query(
       `SELECT a.hash,d.id,d.method,d.decided_at,r.revision_no,r.proposal,v.revoked_at
    FROM approval_artifacts a JOIN director_decisions d USING(revision)
    JOIN revisions r ON r.id=a.revision JOIN proposals p ON p.id=r.proposal
    LEFT JOIN approval_revocations v ON v.revision=a.revision
-   WHERE a.token=$1 AND p.dept=$2`,
-      [token, user.dept],
+   LEFT JOIN publications pub ON pub.revision=a.revision
+   JOIN users pic ON p.pic=pic.id JOIN users mgr ON p.manager=mgr.id
+   WHERE a.token=$1 AND p.dept=$2 AND
+   ($3 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL') OR (
+      (($3='PIC' AND pub.pic=$4) OR ($3='MANAGER' AND pub.manager=$4))
+      AND pic.active AND mgr.active AND pic.manager=mgr.id AND pic.dept=p.dept AND mgr.dept=p.dept AND pic.role='PIC' AND mgr.role='MANAGER'))`,
+      [token, user.dept, user.role, user.id],
     )
   ).rows[0];
   check(item, 404, "Bukti tidak ditemukan");

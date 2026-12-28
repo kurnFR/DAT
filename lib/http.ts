@@ -1,3 +1,4 @@
+import { releaseCommand, resultFile, optedIn } from "./release.ts";
 import { review } from "./review.ts";
 import { stamp, validateArtifact } from "./evidence.ts";
 import { current } from "./intake.ts";
@@ -256,6 +257,32 @@ export async function handle(req: Request) {
         )
       ).rows[0];
       check(user, 401, "Sesi berakhir");
+      const release =
+        post && path.match(/^\/api\/proposals\/([^/]+)\/release$/);
+      if (release)
+        return json(
+          await releaseCommand(
+            db,
+            user,
+            release[1],
+            JSON.parse(raw!.toString()),
+          ),
+        );
+      if (!post && path.startsWith("/api/results/"))
+        return binary(
+          await resultFile(db, user, path.slice("/api/results/".length)),
+        );
+      if (post && path === "/api/consent") {
+        check(["PIC", "MANAGER"].includes(user.role));
+        const { enabled } = z
+          .strictObject({ enabled: z.boolean() })
+          .parse(JSON.parse(raw!.toString()));
+        await db.query(
+          "INSERT INTO messaging_consent(recipient,enabled) VALUES($1,$2)",
+          [user.id, enabled],
+        );
+        return json({ enabled });
+      }
       if (evidence)
         return json(await validateArtifact(db, user, evidence[1], raw!));
       if (receive) {
@@ -299,6 +326,7 @@ export async function handle(req: Request) {
       if (!post && path === "/api/inbox")
         return json({
           user,
+          consent: await optedIn(db, user.id),
           items: await inbox(db, user),
           drafts: await drafts(db, user),
           people: await directory(db, user),

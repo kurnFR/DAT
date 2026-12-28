@@ -22,6 +22,11 @@ export type Item = {
   received: boolean;
   forwarded: boolean;
   outcome: string | null;
+  released_at?: string;
+  completed_at?: string;
+  held?: boolean;
+  reminder?: boolean;
+  failed?: boolean;
   alerted: boolean;
   file_count: number;
   created_at: string;
@@ -43,6 +48,12 @@ export type Fields = {
   pic: string;
   manager: string;
   evidence: string;
+  resubmission?: {
+    proposal: string;
+    revision: string;
+    next: number;
+    note: string;
+  };
   correction?: { proposal: string; revision: string };
 };
 export type Draft = {
@@ -52,12 +63,53 @@ export type Draft = {
   files: Doc[];
 };
 export type State = {
+  consent: boolean;
   user: { id: string; role: string; department: string; name: string };
   items: Item[];
   drafts: Draft[];
   people: Person[];
 };
 export type Detail = Item & {
+  distribution?: {
+    decision_id: string;
+    version: number;
+    settings: { mode: string };
+    decided_at: string;
+    held: boolean;
+    hold_version: string;
+    reminder_at?: string;
+    due_at?: string;
+    released_at?: string;
+    releaser?: string;
+    stamped: boolean;
+    assigned: boolean;
+    events?: {
+      id: string;
+      action: string;
+      actor: string;
+      reason: string;
+      happened_at: string;
+    }[];
+  };
+  results: {
+    revision: string;
+    revision_no: number;
+    outcome: string;
+    completed_at: string;
+    release_reason: string;
+    hash: string;
+  }[];
+  jobs?: {
+    id: string;
+    revision: string;
+    revision_no: number;
+    kind: string;
+    recipient: string;
+    state: string;
+    attempt: number;
+    owner: string;
+    next_at?: string;
+  }[];
   versions: {
     id: string;
     revision_no: number;

@@ -2,7 +2,7 @@ import { existsSync as exists } from "node:fs";
 import { sign } from "../lib/signatures.ts";
 import { issuers, operate } from "../lib/identity.ts";
 import { marker, scan } from "../lib/scanner.ts";
-import { simulateAck } from "../lib/intake.ts";
+import { deliver } from "../lib/distribution.ts";
 import { nextRevision } from "../scripts/source.mjs";
 import { signedHeaders } from "../lib/signatures.ts";
 import { PDFDocument } from "pdf-lib";
@@ -569,6 +569,71 @@ test("02C signed intake rejects expired or changed requests and records incomple
   );
 });
 
+async function completeNegative(
+  path: string,
+  revision: string,
+  bookHash: string,
+  outcome: string,
+) {
+  const mfa = (
+    await tx((db) => operate(db, { action: "MFA", id: "DIRECTOR-A" }))
+  )?.code;
+  const director = (
+    await call("/login", "", {
+      id: "DIRECTOR-A",
+      password: demoPassword("DIRECTOR-A"),
+      mfa,
+    })
+  ).cookie;
+  const base = { revision, bookHash, version: 0, confirmed: true };
+  assert.equal(
+    (await call(path + "/receive", sec, { revision, confirmed: true })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await call(path + "/review", sec, {
+        ...base,
+        action: "FORWARD",
+        aiStatus: "READY",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await call(path + "/book", director, { revision })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await call(path + "/review", director, {
+        ...base,
+        action: "DECIDE",
+        method: "ELECTRONIC",
+        outcome,
+      })
+    ).status,
+    200,
+  );
+  const decisionId = (await call(path, sec)).value.distribution.decision_id;
+  assert.equal(
+    (
+      await call(path + "/release", sec, {
+        action: "RELEASE",
+        confirmed: true,
+        decisionId,
+        revision,
+        commandId: randomUUID(),
+        reason: "Perbarui anggaran",
+      })
+    ).status,
+    200,
+  );
+  const job = (await call(path, sec)).value.jobs.find(
+    (j: { revision: string }) => j.revision === revision,
+  );
+  assert.equal(await deliver(job.id), "DELIVERED");
+}
 test("02C 9 → 35 → 48, ACK gate, stale/forked chains, fresh approvals, single inbox head and exact replay", async () => {
   const root = sample(prefix + "9");
   const first = await call(endpoint, "", root, root.sourceRecordId, auth);
@@ -580,7 +645,7 @@ test("02C 9 → 35 → 48, ACK gate, stale/forked chains, fresh approvals, singl
   const send = (d: typeof one | typeof two, key = d.sourceRecordId) =>
     call(endpoint, "", d, key, auth);
   assert.equal((await send(one)).status, 409);
-  await assert.rejects(tx((db) => simulateAck(db, id, zero, "REJECTED")));
+  assert.equal((await call(path + "/release", sec, {})).status, 400);
   const oldHash = await inspectAndVerify(path, zero);
   assert.equal(
     (await call(path + "/correction", sec, { revision: zero, reason: "test" }))
@@ -588,7 +653,7 @@ test("02C 9 → 35 → 48, ACK gate, stale/forked chains, fresh approvals, singl
     409,
   );
   assert.equal((await send(one)).status, 409);
-  await tx((db) => simulateAck(db, id, zero, "REJECTED"));
+  await completeNegative(path, zero, oldHash, "REJECTED");
   for (const d of [
     two,
     { ...one, rootSourceRecordId: "fake" },
@@ -611,8 +676,9 @@ test("02C 9 → 35 → 48, ACK gate, stale/forked chains, fresh approvals, singl
     409,
   );
   assert.equal((await call(path, sec)).value.verified, false);
-  assert.notEqual(await inspectAndVerify(path, rev), oldHash);
-  await tx((db) => simulateAck(db, id, rev, "REVISION_REQUIRED"));
+  const hash = await inspectAndVerify(path, rev);
+  assert.notEqual(hash, oldHash);
+  await completeNegative(path, rev, hash, "REVISION_REQUIRED");
   const fork = await nextRevision(one, id, prefix + "49", "Another");
   const attempts = await Promise.all([send(two), send(fork)]);
   assert.deepEqual(attempts.map((a) => a.status).sort(), [201, 409]);

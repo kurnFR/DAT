@@ -248,9 +248,44 @@ try {
   await label("Periksa PDF final").setInputFiles("test-results/stamped.pdf");
   await page.getByText(/Dokumen cocok/).waitFor();
   await fit();
+  await btn("Tutup").click();
+  await btn("Keluar").click();
+  await signIn("SECRETARY-A");
+  const selectCase = () =>
+    page.locator(".record").getByText(title, { exact: true }).click();
+  await selectCase();
+  await btn("Pasang Hold").click();
+  await label("Alasan tindakan (wajib)").fill("Cek final");
+  await btn("Konfirmasi Hold").click();
+  await page.getByText("Hold tercatat.").waitFor();
+  await selectCase();
+  await page.getByText(/Hold aktif/).waitFor();
+  await btn("Rilis hasil").click();
+  await btn("Batal").click();
+  await btn("Rilis hasil").click();
+  await fit();
+  await page.screenshot({ path: "test-results/release.png" });
+  await btn("Konfirmasi rilis").click();
+  await page.getByText("Hasil tersedia untuk PIC dan Manajer.").waitFor();
+  await btn("Keluar").click();
+  for (const account of ["PIC-A", "MANAGER-A"]) {
+    await signIn(account);
+    await selectCase();
+    await fit();
+    const file = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Unduh hasil persetujuan" }).click();
+    const { readFile } = await import("node:fs/promises");
+    assert.deepEqual(
+      await readFile(await (await file).path()),
+      await readFile("test-results/stamped.pdf"),
+    );
+    await page.screenshot({ path: "test-results/result.png" });
+    await btn("Tutup").click();
+    await btn("Keluar").click();
+  }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, approval and stamped PDF verification",
+    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, approval stamped PDF verification, Hold, cancellation, manual release and both recipient downloads",
   );
 } catch (e) {
   if (page)

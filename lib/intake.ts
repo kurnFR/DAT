@@ -45,6 +45,14 @@ const draftSchema = z.strictObject({
   version: z.int().min(0),
   ...basic,
   evidence: z.string().trim().max(500),
+  resubmission: z
+    .strictObject({
+      proposal: uuid,
+      revision: uuid,
+      next: z.int().positive(),
+      note: z.string().trim().max(500),
+    })
+    .optional(),
   correction: z.strictObject({ proposal: uuid, revision: uuid }).optional(),
 });
 const sourceSchema = z.strictObject({
@@ -319,6 +327,12 @@ async function submit(
       ],
     )
   ).rows[0].id;
+  await db.query(
+    `INSERT INTO revision_policies(revision,version)
+ SELECT $1,CASE WHEN $2::int>0 THEN (SELECT version FROM revision_policies WHERE revision=$3)
+ ELSE (SELECT max(version) FROM release_policies) END`,
+    [rev, s.snapshotNo ?? 0, s.predecessor],
+  );
   if (s.draft) {
     await db.query(
       "UPDATE files SET revision=$1,draft_id=NULL WHERE draft_id=$2",
@@ -373,13 +387,16 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
       422,
       "Lengkapi bukti dan gunakan berkas contoh yang lolos pemeriksaan",
     );
-    const target = d.fields.correction;
+    const next = d.fields.resubmission;
+    check(!next || !d.fields.correction, 400, "Pilih koreksi atau revisi");
+    const target = next ?? d.fields.correction;
+    let revisionNo = 0;
     let snapshotNo = 0;
     if (target) {
       const head = await current(db, user, target.proposal, target.revision);
       check(
         head.channel === "MANUAL" &&
-          head.reason &&
+          (next ? head.unlocked : head.reason) &&
           head.pic === d.fields.pic &&
           head.manager === d.fields.manager &&
           head.number === d.fields.number &&
@@ -388,14 +405,34 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
         409,
         "Koreksi tidak cocok dengan pengajuan",
       );
-      snapshotNo = head.snapshot_no + 1;
+      revisionNo = head.revision_no;
+      if (next) {
+        check(
+          next.next === revisionNo + 1,
+          409,
+          "Nomor revisi tidak berurutan",
+        );
+        check(
+          next.note &&
+            !(
+              await db.query(
+                "SELECT FROM revisions WHERE proposal=$1 AND lower(trim(evidence->>'reference'))=lower(trim($2))",
+                [target.proposal, d.fields.evidence],
+              )
+            ).rowCount,
+          422,
+          "Lengkapi catatan perubahan dan bukti persetujuan baru",
+        );
+        revisionNo++;
+      } else snapshotNo = head.snapshot_no + 1;
     }
     return {
       ...d.fields,
       parent: target?.proposal,
       predecessor: target?.revision,
       snapshotNo,
-      evidence: { reference: d.fields.evidence },
+      revisionNo,
+      evidence: { reference: d.fields.evidence, revisionNote: next?.note },
       draft: body.id,
     };
   });
@@ -486,7 +523,7 @@ async function lockHead(db: DB, id: string, dept: string) {
   return (
     await db.query(
       `SELECT r.*,p.pic,p.manager,p.number,p.title,p.category,p.channel,c.reason,
- EXISTS(SELECT FROM review_cases WHERE revision=r.id) forwarded, EXISTS(SELECT FROM simulated_ack WHERE revision=r.id) unlocked
+ EXISTS(SELECT FROM review_cases WHERE revision=r.id) forwarded, EXISTS(SELECT FROM resubmittable WHERE revision=r.id) unlocked
  FROM revisions r JOIN proposals p ON p.id=r.proposal LEFT JOIN correction_requests c ON c.revision=r.id
  WHERE r.proposal=$1 ORDER BY revision_no DESC,snapshot_no DESC LIMIT 1`,
       [id],
@@ -538,52 +575,28 @@ export async function requestCorrection(
   return result;
 }
 
-// CLI/test fixture only. No HTTP route may manufacture an ACK.
-export async function simulateAck(
-  db: DB,
-  proposal: string,
-  revision: string,
-  outcome: string,
-) {
-  const head = await lockHead(db, uuid.parse(proposal), "A");
-  check(
-    head &&
-      head.id === revision &&
-      head.channel === "SOURCE" &&
-      !head.unlocked &&
-      !head.forwarded,
-    409,
-    "Revisi tidak aktif",
-  );
-  check(
-    (
-      await db.query(
-        "SELECT 1 FROM audit WHERE revision=$1 AND event='VERIFIED' AND book_hash IS NOT NULL",
-        [revision],
-      )
-    ).rowCount,
-    409,
-    "Buku belum diverifikasi",
-  );
-  await db.query("INSERT INTO simulated_ack(revision,outcome) VALUES($1,$2)", [
-    revision,
-    z.enum(["REJECTED", "REVISION_REQUIRED"]).parse(outcome),
-  ]);
-}
 const scoped = `p.dept=$1 AND ($2='SECRETARY' OR ($2 IN ('DIRECTOR','RECORDER','CONTROL') AND EXISTS(SELECT FROM review_cases c2 WHERE c2.revision=r.id AND ($2<>'CONTROL' OR EXISTS(SELECT FROM director_decisions o WHERE o.revision=c2.revision AND o.outcome='APPROVED')))) OR ($2='PIC' AND p.pic=$3) OR ($2='MANAGER' AND p.manager=$3 AND EXISTS(SELECT FROM users assigned WHERE assigned.id=p.pic AND assigned.active AND assigned.dept=p.dept AND assigned.manager=$3)))`;
 const params = (user: Actor) => [user.dept, user.role, user.id];
+const reviewer = "($2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL'))";
+const visibleResult = `(rs.completed_at IS NOT NULL AND (($2='PIC' AND rs.recipient_pic=$3) OR ($2='MANAGER' AND rs.recipient_manager=$3))
+ AND pic.manager=mgr.id AND pic.dept=p.dept AND mgr.dept=p.dept AND pic.active AND mgr.active AND pic.role='PIC' AND mgr.role='MANAGER')`;
 export async function inbox(db: DB, user: Actor, id?: string) {
   const result = await db.query(
     `SELECT p.*,receipt.actor uploader,r.id revision,r.revision_no,r.snapshot_no,c.reason,c.actor requester,
  CASE WHEN $2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL') THEN rc.revision IS NOT NULL END forwarded,
  CASE WHEN $2='SECRETARY' THEN EXISTS(SELECT FROM review_events ev WHERE ev.revision=r.id AND ev.event='RECEIVED') END received,
- CASE WHEN $2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL') THEN CASE WHEN rv.revision IS NOT NULL THEN 'REVOKED' ELSE dd.outcome END END outcome,
- CASE WHEN $2='SECRETARY' THEN al.secretary=$3 END alerted,pic.name owner, mgr.name manager_name,u.name sender,
+ CASE WHEN ${reviewer} OR ${visibleResult} THEN rs.completed_at END completed_at,
+ CASE WHEN ${reviewer} THEN rs.released_at END released_at,
+ CASE WHEN ${reviewer} THEN rs.held END held,
+ CASE WHEN $2='SECRETARY' THEN rs.reminded_at IS NOT NULL AND rs.released_at IS NULL AND rv.revision IS NULL END reminder,
+ CASE WHEN $2='SECRETARY' THEN EXISTS(SELECT FROM delivery_status jobs JOIN revisions old ON old.id=jobs.revision WHERE old.proposal=p.id AND jobs.state IN ('RETRY','RECONCILE')) END failed,
+ CASE WHEN ${reviewer} OR ${visibleResult} THEN CASE WHEN rv.revision IS NOT NULL THEN 'REVOKED' ELSE dd.outcome END END outcome,
+ CASE WHEN $2='SECRETARY' THEN al.secretary=$3 AND rs.released_at IS NULL AND rv.revision IS NULL END alerted,pic.name owner, mgr.name manager_name,u.name sender,
  (c.revision IS NULL AND EXISTS(SELECT FROM audit WHERE revision=r.id AND event='VERIFIED')) verified,
  (SELECT count(*)::int FROM files WHERE revision=r.id) file_count
  FROM proposals p JOIN LATERAL (SELECT * FROM revisions WHERE proposal=p.id ORDER BY revision_no DESC,snapshot_no DESC LIMIT 1) r ON true
  LEFT JOIN review_cases rc ON rc.revision=r.id LEFT JOIN director_decisions dd ON dd.revision=r.id
- LEFT JOIN approval_revocations rv ON rv.revision=r.id LEFT JOIN secretary_alerts al ON al.revision=r.id
+ LEFT JOIN release_status rs ON rs.revision=r.id LEFT JOIN approval_revocations rv ON rv.revision=r.id LEFT JOIN secretary_alerts al ON al.revision=r.id
  LEFT JOIN correction_requests c ON c.revision=r.id JOIN users pic ON pic.id=p.pic JOIN users mgr ON mgr.id=p.manager JOIN receipts receipt ON receipt.revision=r.id JOIN users u ON u.id=receipt.actor
  WHERE ${scoped} AND ($4::uuid IS NULL OR p.id=$4) ORDER BY p.seq DESC`,
     [...params(user), id],
@@ -613,7 +626,53 @@ export async function detail(db: DB, user: Actor, id: string) {
       [id],
     )
   ).rows;
-  return { ...p, history, files, evidence, versions };
+  const results = (
+    await db.query(
+      `SELECT r.id revision,r.revision_no,d.method,d.decided_at,rs.release_reason,rs.completed_at,
+ CASE WHEN rv.revision IS NOT NULL THEN 'REVOKED' ELSE d.outcome END outcome,a.hash
+ FROM proposals p JOIN revisions r ON r.proposal=p.id JOIN release_status rs ON rs.revision=r.id
+ JOIN director_decisions d ON d.revision=r.id LEFT JOIN approval_artifacts a ON a.revision=r.id
+ LEFT JOIN approval_revocations rv ON rv.revision=r.id JOIN users pic ON pic.id=p.pic JOIN users mgr ON mgr.id=p.manager
+ WHERE p.dept=$1 AND p.id=$4 AND rs.completed_at IS NOT NULL AND (${reviewer} OR ${visibleResult}) ORDER BY r.revision_no DESC`,
+      [...params(user), id],
+    )
+  ).rows;
+  if (!["SECRETARY", "DIRECTOR", "RECORDER", "CONTROL"].includes(user.role))
+    return { ...p, history, files, evidence, versions, results };
+  const distribution = p.outcome
+    ? (
+        await db.query(
+          `SELECT rs.*,d.id decision_id,d.decided_at,
+ (a.revision IS NOT NULL AND v.revision IS NULL) stamped,
+ (pic.active AND mgr.active AND pic.manager=mgr.id AND pic.dept=p.dept AND mgr.dept=p.dept AND pic.role='PIC' AND mgr.role='MANAGER') assigned,
+ (SELECT json_agg(e ORDER BY e.id) FROM (SELECT action,actor,reason,happened_at,id FROM release_events WHERE revision=$1) e) events
+ FROM release_status rs JOIN director_decisions d USING(revision)
+ JOIN proposals p ON p.id=$2 JOIN users pic ON pic.id=p.pic JOIN users mgr ON mgr.id=p.manager
+ LEFT JOIN approval_artifacts a ON a.revision=rs.revision LEFT JOIN approval_revocations v ON v.revision=rs.revision
+ WHERE rs.revision=$1`,
+          [p.revision, id],
+        )
+      ).rows[0]
+    : null;
+  const jobs =
+    user.role === "SECRETARY"
+      ? (
+          await db.query(
+            `SELECT j.*,r.revision_no FROM delivery_status j JOIN revisions r ON r.id=j.revision WHERE r.proposal=$1 ORDER BY r.revision_no DESC,j.kind`,
+            [id],
+          )
+        ).rows
+      : [];
+  return {
+    ...p,
+    history,
+    files,
+    evidence,
+    versions,
+    results,
+    distribution,
+    jobs,
+  };
 }
 export async function download(db: DB, user: Actor, id: string) {
   const file = (

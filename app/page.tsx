@@ -370,11 +370,9 @@ export default function Home() {
             </button>
           )}
         </div>
-        {verifyToken &&
-          /^[a-f0-9]{48}$/.test(verifyToken) &&
-          (reviewer || user.role === "SECRETARY") && (
-            <EvidenceCheck token={verifyToken} />
-          )}
+        {verifyToken && /^[a-f0-9]{48}$/.test(verifyToken) && (
+          <EvidenceCheck token={verifyToken} />
+        )}
         {note && <p role="status">{note}</p>}
         {error && (
           <p role="alert">
@@ -399,6 +397,27 @@ export default function Home() {
                 </button>
               ))}
             </section>
+            {["SECRETARY", "DIRECTOR"].includes(user.role) && (
+              <p className="release-summary">
+                Disetujui dan belum dirilis{" "}
+                <strong>
+                  {
+                    items.filter(
+                      (i) => i.outcome === "APPROVED" && !i.released_at,
+                    ).length
+                  }
+                </strong>
+                {user.role === "SECRETARY" && (
+                  <>
+                    {" "}
+                    · Pengingat{" "}
+                    <strong>{items.filter((i) => i.reminder).length}</strong> ·
+                    Pengiriman tertunda{" "}
+                    <strong>{items.filter((i) => i.failed).length}</strong>
+                  </>
+                )}
+              </p>
+            )}
             <section className="panel">
               <div className="tools row">
                 <div className="search">
@@ -465,7 +484,16 @@ export default function Home() {
                   </span>
                   <span className="owner">{i.owner}</span>
                   <span className="time">{date(i.created_at)}</span>
-                  <Status done={i.verified} correcting={!!i.reason} item={i} />
+                  <span className="row-status">
+                    <Status
+                      done={i.verified}
+                      correcting={!!i.reason}
+                      item={i}
+                    />
+                    {i.failed && (
+                      <small className="failure">Pengiriman tertunda</small>
+                    )}
+                  </span>
                   <ChevronRight className="go" />
                 </button>
               ))}
@@ -519,9 +547,30 @@ export default function Home() {
             )}
           </section>
         )}
+        {["PIC", "MANAGER"].includes(user.role) && (
+          <button
+            className="secondary mt-4"
+            aria-pressed={data.consent}
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api("consent", { enabled: !data.consent });
+                await reload();
+              } catch (e) {
+                setError(errorText(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {data.consent ? "Nonaktifkan" : "Aktifkan"} notifikasi WhatsApp
+            simulasi
+          </button>
+        )}
         <p className="hint row bottom">
           <FlaskConical />
-          Data sintetis · G3 · Hasil belum dirilis ke penerima.
+          Data sintetis · G4 · Semua pengiriman disimulasikan secara lokal.
         </p>
       </main>
       {draft && (
@@ -556,10 +605,21 @@ export default function Home() {
                       pic: item.pic,
                       manager: item.manager,
                       evidence: "",
-                      correction: {
-                        proposal: item.id,
-                        revision: item.revision,
-                      },
+                      ...(item.completed_at
+                        ? {
+                            resubmission: {
+                              proposal: item.id,
+                              revision: item.revision,
+                              next: item.revision_no + 1,
+                              note: "",
+                            },
+                          }
+                        : {
+                            correction: {
+                              proposal: item.id,
+                              revision: item.revision,
+                            },
+                          }),
                     },
                   });
                   setItem(undefined);
