@@ -61,7 +61,7 @@ export function raster(pdf: Buffer, page: number) {
   );
 }
 
-async function recognize(pdf: Buffer, page: number) {
+export async function recognize(pdf: Buffer, page: number) {
   const image = await raster(pdf, page);
   const text = (
     await run(

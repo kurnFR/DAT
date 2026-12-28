@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const secret = () => randomBytes(24).toString("hex");
 const extra = ["A", "B"].flatMap((team) =>
-  ["DIRECTOR", "RECORDER", "CONTROL"].map(
+  ["DIRECTOR", "RECORDER", "CONTROL", "LEAD", "AUDITOR"].map(
     (r) => "DAT_PASSWORD_" + r + "_" + team,
   ),
 );

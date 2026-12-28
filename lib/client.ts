@@ -64,6 +64,8 @@ export type Draft = {
 };
 export type State = {
   consent: boolean;
+  preferences: import("./appearance").Preferences;
+  reporting: boolean;
   user: { id: string; role: string; department: string; name: string };
   items: Item[];
   drafts: Draft[];
@@ -142,6 +144,8 @@ export const blank = {
 };
 export const roles: Record<string, string> = {
   SECRETARY: "Sekretaris",
+  LEAD: "Kepala departemen",
+  AUDITOR: "Auditor",
   MANAGER: "Manajer",
   DIRECTOR: "Direktur pribadi",
   RECORDER: "Akun kelolaan · pencatat kertas",

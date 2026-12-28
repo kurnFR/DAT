@@ -308,7 +308,14 @@ test("04D DAT, source, shared and disabled delivery. Opt-in, retries and withdra
     if (!jobs.length) continue;
     assert.equal(jobs[0].owner, source);
     assert.equal(await deliver(jobs[0].id, "PROVIDER_DOWN"), "RETRY");
+    const failures = async (who: string) =>
+      (await req("dashboard", who)).value.rows.find(
+        (r: { revision: string }) => r.revision === c.revision,
+      ).failed;
+    assert.equal(await failures(sec), 1);
+    assert.equal(await failures(pic), 0);
     assert.equal(await deliver(jobs[0].id, undefined, later), "DELIVERED");
+    assert.equal(await failures(sec), 0);
     assert.equal(await deliver(jobs[0].id), "SKIP");
     await consent(jobs[1].recipient === "PIC-A" ? pic : manager, false);
     assert.equal(await deliver(jobs[1].id), "SUPPRESSED");

@@ -1,0 +1,186 @@
+openapi: 3.1.0
+info:
+  title: DAT G5 synthetic dashboard
+  version: 0.5.0
+  description: Local sessions only. The server derives actor, department and grants. POST requires the configured Origin and JSON.
+servers:
+  - url: http://127.0.0.1:3000/api
+security:
+  - session: []
+paths:
+  /dashboard:
+    get:
+      operationId: getDashboard
+      parameters:
+        - {$ref: '#/components/parameters/month'}
+        - {$ref: '#/components/parameters/channel'}
+        - {$ref: '#/components/parameters/method'}
+        - {$ref: '#/components/parameters/pic'}
+      responses:
+        '200': {$ref: '#/components/responses/report'}
+        '400': {description: Unknown or invalid filter}
+        '401': {description: Session invalid}
+        '403': {description: Reporting denied}
+  /dashboard/export:
+    post:
+      operationId: exportDashboard
+      description: Downloads the same scoped report as a JSON attachment and records the digest. Local search and SLA tabs are not server filters.
+      parameters:
+        - {$ref: '#/components/parameters/month'}
+        - {$ref: '#/components/parameters/channel'}
+        - {$ref: '#/components/parameters/method'}
+        - {$ref: '#/components/parameters/pic'}
+        - {$ref: '#/components/parameters/origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed]
+              additionalProperties: false
+              properties:
+                confirmed: {type: boolean, const: true}
+      responses:
+        '200': {$ref: '#/components/responses/report'}
+        '400': {description: Invalid filter or missing confirmation}
+        '401': {description: Session invalid}
+        '403': {description: Origin or reporting denied}
+  /dashboard/stream:
+    get:
+      operationId: streamDashboard
+      description: |
+        Last-Event-ID takes priority over since. A changed scoped version sends refresh
+        with an opaque id and empty JSON. Refetch the current report. Unchanged versions
+        send comments. A denied event invalidates the view and ends the connection.
+      parameters:
+        - {in: query, name: since, schema: {type: string}}
+        - {in: header, name: Last-Event-ID, schema: {type: string}}
+      responses:
+        '200':
+          description: Live invalidations for all visible rows, independent of selected filters
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '401': {description: Session invalid}
+        '403': {description: Reporting denied}
+  /preferences:
+    get:
+      operationId: getPreferences
+      responses:
+        '200': {$ref: '#/components/responses/preferences'}
+        '401': {description: Session invalid}
+    post:
+      operationId: savePreferences
+      parameters:
+        - {$ref: '#/components/parameters/origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Appearance'}
+      responses:
+        '200': {$ref: '#/components/responses/preferences'}
+        '400': {description: Unknown key or invalid option}
+        '401': {description: Session invalid}
+        '403': {description: Origin denied or setting locked}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: dat_session}
+  parameters:
+    origin: {in: header, name: Origin, required: true, schema: {type: string, const: 'http://127.0.0.1:3000'}}
+    month:
+      in: query
+      name: month
+      description: KPI month in WIB. Defaults to current month. Monitoring rows cover all periods.
+      schema: {type: string, pattern: '^20[0-9]{2}-(0[1-9]|1[0-2])$'}
+    channel: {in: query, name: channel, schema: {type: string, enum: [SOURCE, MANUAL]}}
+    method: {in: query, name: method, schema: {type: string, enum: [ELECTRONIC, PAPER]}}
+    pic: {in: query, name: pic, schema: {type: string, pattern: '^[A-Z0-9_-]{2,30}$'}}
+  responses:
+    report:
+      description: Scoped dashboard
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [month, generated, internal, owners, rows, metrics, version]
+            properties:
+              month: {type: string}
+              generated: {type: string, format: date-time}
+              internal: {type: boolean}
+              owners:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    pic: {type: string}
+                    name: {type: string}
+              version: {type: string, pattern: '^[0-9a-f]{64}$'}
+              rows: {type: array, items: {$ref: '#/components/schemas/Cycle'}}
+              metrics:
+                type: object
+                required: [period, ytd, mom, yoy, trend, backlog, average, totals]
+                properties:
+                  period: {$ref: '#/components/schemas/Counts'}
+                  ytd: {$ref: '#/components/schemas/Counts'}
+                  mom: {$ref: '#/components/schemas/Values'}
+                  yoy: {$ref: '#/components/schemas/Values'}
+                  trend: {type: array, items: {$ref: '#/components/schemas/Counts'}, minItems: 6, maxItems: 6}
+                  backlog: {type: object, required: [unreleased, held, ack, failed], additionalProperties: {type: integer}}
+                  average: {$ref: '#/components/schemas/Values'}
+                  totals: {type: object, description: 'Milliseconds by stage, Hold overlaps release', additionalProperties: {type: number}}
+    preferences:
+      description: Effective settings and department overrides
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [settings, locks]
+            properties:
+              settings: {$ref: '#/components/schemas/Appearance'}
+              locks: {$ref: '#/components/schemas/Appearance'}
+  schemas:
+    Counts:
+      type: object
+      required: [received, receipts, forwarded, forwards, decisions, decided, approvedProposals, rejectedProposals, revisionProposals, approved, rejected, revisions, completed, eligible, met, sla]
+      properties:
+        month: {type: string}
+        sla: {type: [number, 'null']}
+      additionalProperties: {type: integer}
+    Values:
+      type: object
+      description: Percentages for period changes or milliseconds for averages. Null means no denominator.
+      additionalProperties: {type: [number, 'null']}
+    Cycle:
+      type: object
+      description: One visible snapshot. Undisclosed results have null decision, release and completion fields.
+      required: [id, seq, revision, rev, snapshot, submitted, current, target, outcome, method]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: string}
+        revision: {type: string, format: uuid}
+        rev: {type: integer}
+        snapshot: {type: integer}
+        submitted: {type: string, format: date-time}
+        current: {type: boolean}
+        target: {type: integer, description: SLA hours}
+        method: {enum: [ELECTRONIC, PAPER, null]}
+        outcome: {enum: [APPROVED, REJECTED, REVISION_REQUIRED, null]}
+        channel: {enum: [SOURCE, MANUAL]}
+        received: {type: [string, 'null'], format: date-time}
+        forwarded: {type: [string, 'null'], format: date-time}
+        decided: {type: [string, 'null'], format: date-time}
+        released: {type: [string, 'null'], format: date-time}
+        completed: {type: [string, 'null'], format: date-time}
+    Appearance:
+      type: object
+      additionalProperties: false
+      properties:
+        theme: {enum: [Corporate, Midnight, Ocean, Emerald, Violet, Minimal]}
+        mode: {enum: [system, light, dark]}
+        accent: {enum: [auto, teal, indigo, amber]}
+        density: {enum: [roomy, compact]}
+        font: {enum: [system, humanist, serif]}
+        sidebar: {enum: [open, compact]}
+        motion: {enum: [system, reduced]}

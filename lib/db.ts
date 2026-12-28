@@ -20,7 +20,11 @@ export function passwordHash(password: string, nonce: Buffer) {
   );
 }
 export function demoPassword(id: string) {
-  if (!/^(SECRETARY|PIC2?|MANAGER|DIRECTOR|RECORDER|CONTROL)-[AB]$/.test(id))
+  if (
+    !/^(SECRETARY|PIC2?|MANAGER|DIRECTOR|RECORDER|CONTROL|LEAD|AUDITOR)-[AB]$/.test(
+      id,
+    )
+  )
     throw Error("Unknown fixture");
   const password = process.env["DAT_PASSWORD_" + id.replace("-", "_")];
   if (!password || password.length < 16) throw Error("Run setup:demo first");

@@ -8,6 +8,7 @@ const migrations = [
   "004_identity",
   "005_director_review",
   "006_distribution",
+  "007_monitoring",
 ];
 await tx(async (db) => {
   await db.query("SELECT pg_advisory_xact_lock(20261228)");
@@ -28,9 +29,11 @@ await tx(async (db) => {
     }
     await db.query(sql);
     if (version === 1) await seed(db);
-    if (version === 5)
+    if (version === 5 || version === 7)
       for (const dept of ["A", "B"])
-        for (const role of ["DIRECTOR", "RECORDER", "CONTROL"]) {
+        for (const role of version === 7
+          ? ["LEAD", "AUDITOR"]
+          : ["DIRECTOR", "RECORDER", "CONTROL"]) {
           const id = role + "-" + dept,
             salt = randomBytes(16);
           const label =
@@ -38,7 +41,11 @@ await tx(async (db) => {
               ? "Direktur Pribadi"
               : role === "RECORDER"
                 ? "Operator Kertas"
-                : "Pengendali Bukti";
+                : role === "LEAD"
+                  ? "Kepala Departemen"
+                  : role === "AUDITOR"
+                    ? "Auditor"
+                    : "Pengendali Bukti";
           await db.query(
             "INSERT INTO users(id,name,dept,role,salt,password_hash,require_mfa) VALUES($1,$2,$3,$4,$5,$6,true)",
             [

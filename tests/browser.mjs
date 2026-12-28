@@ -190,6 +190,17 @@ try {
   await reviewBook("corrected");
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
+  await btn("Dashboard").click();
+  await page
+    .locator(".subject-button")
+    .filter({ hasText: "Simulasi lapangan " + run })
+    .click();
+  assert.equal(await page.locator(".child").count(), 2);
+  await page
+    .locator("th")
+    .getByRole("button", { name: "Status", exact: true })
+    .click();
+  assert.equal(await page.locator(".child").count(), 2);
   await btn("Keluar").click();
   await page.setViewportSize({ width: 1366, height: 930 });
   await signIn("SECRETARY-A");
@@ -315,9 +326,107 @@ try {
     await btn("Tutup").click();
     await btn("Keluar").click();
   }
+  await page.setViewportSize({ width: 1366, height: 940 });
+  await signIn("SECRETARY-A");
+  await btn("Dashboard").click();
+  await page.getByText(/^Langsung · /).waitFor();
+  await fit();
+  await page.screenshot({ path: "test-results/dashboard.png" });
+  const liveId = randomUUID();
+  const incoming = {
+    ...sourceBody,
+    sourceRecordId: liveId,
+    rootSourceRecordId: liveId,
+    title: "Pembaruan " + run,
+  };
+  const started = Date.now();
+  const posted = await context.request.post("/api/v1/integrations/proposals", {
+    data: incoming,
+    headers: {
+      Authorization: "Bearer " + token,
+      ...signedHeaders(liveId, JSON.stringify(incoming)),
+    },
+  });
+  assert.equal(posted.status(), 201);
+  await page
+    .locator(".monitor")
+    .getByText(incoming.title, { exact: false })
+    .first()
+    .waitFor({ timeout: 12000 });
+  console.log("DAT synthetic submit to visible ms", Date.now() - started);
+  await label("Cari di monitoring").fill(title);
+  const parent = page.locator(".subject-button").filter({ hasText: title });
+  await parent.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(".child").count(), 1);
+  for (const name of ["Proposal", "Jalur", "PIC", "Dikirim", "Status", "SLA"]) {
+    await page.locator("th").getByRole("button", { name, exact: true }).click();
+    assert.equal(await page.locator(".child").count(), 1);
+  }
+  await btn("Tepat waktu").click();
+  await parent.waitFor();
+  await btn("Semua").click();
+  const json = page.waitForEvent("download");
+  await btn("Ekspor JSON").click();
+  const { readFile } = await import("node:fs/promises");
+  const result = JSON.parse(await readFile(await (await json).path(), "utf8"));
+  assert.ok(result.rows.some((r) => r.title === title && r.completed));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await fit();
+  await page.screenshot({
+    path: "test-results/dashboard-phone.png",
+    fullPage: true,
+  });
+  await page.locator(".action-toggle").first().click();
+  await btn("Buka").click();
+  await btn("Tutup").click();
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  for (const name of [
+    "Midnight",
+    "Ocean",
+    "Emerald",
+    "Minimal",
+    "Corporate",
+    "Violet",
+  ]) {
+    await btn("Tampilan").click();
+    await btn(name).click();
+    await label("Kecerahan").selectOption("system");
+    await label("Kerapatan").selectOption("compact");
+    await btn("Simpan tampilan").click();
+    await page
+      .locator('html[data-theme="' + name + '"][data-dark=true]')
+      .waitFor();
+  }
+  assert.equal(
+    await page
+      .locator(".kpis b")
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationName),
+    "none",
+  );
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await fit();
+  await page.screenshot({ path: "test-results/dashboard-dark.png" });
+  await btn("Keluar").click();
+  await signIn("SECRETARY-A");
+  await page.locator("html[data-theme=Violet]").waitFor();
+  await btn("Dashboard").click();
+  await page.getByText(/^Langsung · /).waitFor();
+  await tx((db) => operate(db, { action: "REVOKE", id: "SECRETARY-A" }));
+  await page.getByRole("combobox", { name: "Akun" }).waitFor();
+  assert.equal(await page.locator(".monitor").count(), 0);
+  await page.addInitScript(() => {
+    window.EventSource = undefined;
+  });
+  await page.reload();
+  await signIn("PIC-A");
+  await btn("Dashboard").click();
+  await page.getByText(/^Pembaruan berkala · /).waitFor();
+  await btn("Keluar").click();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, late inbox after logout, approval stamped PDF verification, Hold, cancellation, manual release and both recipient downloads",
+    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, late inbox after logout, approval stamped PDF verification, Hold, cancellation, manual release both recipient downloads, scoped dashboard, SSE updates, keyboard, sorting, themes, revocation and polling",
   );
 } catch (e) {
   if (page)

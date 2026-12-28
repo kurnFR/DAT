@@ -13,7 +13,8 @@ import { demoPassword, config, pool, tx, digest } from "../lib/db.ts";
 import { handle } from "../lib/http.ts";
 import { fixtures } from "../lib/fixtures.ts";
 import { source } from "../scripts/source.mjs";
-import { submitSource, type Actor } from "../lib/intake.ts";
+import { preview, verify } from "../lib/book.ts";
+import { submitSource, Problem, type Actor } from "../lib/intake.ts";
 
 const cfg = config(),
   prefix = randomUUID();
@@ -438,46 +439,123 @@ test("synthetic HTML and JPEG produce one scoped book with ordered source refere
   }
 });
 
-test("corrupt bytes, missing first page or a late attachment block review without partial output", async () => {
-  for (const fault of ["corrupt", "missing", "late"]) {
+test("corrupt bytes, missing pages and reordered attachments fail before acceptance", async () => {
+  for (const fault of ["corrupt", "first", "last", "metadata"]) {
     const f = fields();
-    assert.equal((await call("/drafts", pic, await form(f))).status, 200);
+    const saved = await call("/drafts", pic, await form(f));
+    assert.equal(saved.status, 200);
     if (fault === "corrupt")
       await pool().query(
         "UPDATE files SET bytes='broken' WHERE draft_id=$1 AND ordinal=1",
         [f.id],
       );
-    if (fault === "missing")
-      await pool().query("DELETE FROM files WHERE draft_id=$1 AND ordinal=1", [
-        f.id,
-      ]);
-    const res = await call("/submit", pic, { id: f.id, version: 1 }, f.id);
-    assert.equal(res.status, 201);
-    const revision = res.value.revisionId;
-    if (fault === "late")
+    else if (fault === "metadata")
       await pool().query(
-        "INSERT INTO files(revision,ordinal,filename,mime,bytes,hash,scan) SELECT revision,3,filename,mime,bytes,hash,scan FROM files WHERE revision=$1 AND ordinal=1",
-        [revision],
+        "UPDATE files SET filename='other.pdf' WHERE draft_id=$1 AND ordinal=1",
+        [f.id],
       );
-    const path = "/proposals/" + res.value.datProposalId;
-    assert.equal((await call(path + "/book", sec, { revision })).status, 422);
+    else
+      await pool().query("DELETE FROM files WHERE draft_id=$1 AND ordinal=$2", [
+        f.id,
+        fault === "first" ? 1 : 2,
+      ]);
     assert.equal(
-      (
-        await call(path + "/verify", sec, {
-          revision,
-          confirmed: true,
-          bookHash: "0".repeat(64),
-        })
-      ).status,
+      (await call("/submit", pic, { id: f.id, version: 1 }, f.id)).status,
       422,
     );
     assert.equal(
-      (await pool().query("SELECT 1 FROM books WHERE revision=$1", [revision]))
+      (await pool().query("SELECT FROM revisions WHERE draft_id=$1", [f.id]))
         .rowCount,
       0,
     );
-    assert.equal((await call(path, sec)).value.verified, false);
+    // Correct the damaged draft with a new, fully scanned upload through the normal API.
+    assert.equal(
+      (await call("/drafts", pic, await form({ ...f, version: 1 }))).status,
+      200,
+    );
+    const retry = await call("/submit", pic, { id: f.id, version: 2 }, f.id);
+    assert.equal(retry.status, 201);
+    const revision = retry.value.revisionId;
+    await assert.rejects(
+      pool().query(
+        "INSERT INTO files(revision,ordinal,filename,mime,bytes,hash,scan) SELECT revision,3,filename,mime,bytes,hash,scan FROM files WHERE revision=$1 AND ordinal=1",
+        [revision],
+      ),
+      /Sealed attachment list/,
+    );
+    assert.equal(
+      (await pool().query("SELECT FROM books WHERE revision=$1", [revision]))
+        .rowCount,
+      0,
+    );
+    assert.equal(
+      (
+        await call("/proposals/" + retry.value.datProposalId + "/book", sec, {
+          revision,
+        })
+      ).status,
+      200,
+    );
   }
+});
+
+test("legacy corrupt snapshot still blocks preview and verification without leaving test damage", async () => {
+  const f = fields();
+  assert.equal((await call("/drafts", pic, await form(f))).status, 200);
+  const reviewer: Actor = {
+    role: "SECRETARY",
+    id: "SECRETARY-A",
+    dept: "A",
+    name: "Secretary",
+    department: "Komersial",
+  };
+  await assert.rejects(
+    tx(async (db) => {
+      const proposal = randomUUID(),
+        revision = randomUUID();
+      await db.query(
+        "INSERT INTO proposals(id,dept,channel,pic,manager,uploader,title,number,category) VALUES($1,'A','MANUAL','PIC-A','MANAGER-A','PIC-A','Demo','Test','Demo')",
+        [proposal],
+      );
+      await db.query(
+        "INSERT INTO revisions(id,proposal,draft_id,evidence) VALUES($1,$2,$3,'{}')",
+        [revision, proposal, f.id],
+      );
+      await db.query("INSERT INTO revision_policies VALUES($1,1)", [revision]);
+      await db.query(
+        "UPDATE files SET bytes='broken',revision=$1,draft_id=NULL WHERE draft_id=$2",
+        [revision, f.id],
+      );
+      await db.query(
+        "INSERT INTO receipts VALUES('PIC-A','MANUAL',$1,'legacy',$2)",
+        [f.id, revision],
+      );
+      await db.query(
+        "INSERT INTO audit(revision,actor,role,event) VALUES($1,'PIC-A','PIC','SUBMITTED')",
+        [revision],
+      );
+      const blocked = (e: unknown) => e instanceof Problem && e.status === 422;
+      await assert.rejects(
+        preview(db, reviewer, proposal, { revision }),
+        blocked,
+      );
+      await assert.rejects(
+        verify(db, reviewer, proposal, {
+          revision,
+          bookHash: "0".repeat(64),
+          confirmed: true,
+        }),
+        blocked,
+      );
+      assert.equal(
+        (await db.query("SELECT FROM books WHERE revision=$1", [revision]))
+          .rowCount,
+        0,
+      );
+      throw Error("rollback legacy fixture");
+    }),
+    /rollback legacy fixture/,
+  );
 });
 
 async function inspectAndVerify(path: string, revision: string) {

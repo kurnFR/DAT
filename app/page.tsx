@@ -1,4 +1,7 @@
 "use client";
+import { Dashboard } from "../components/dashboard";
+import { AppearancePanel, useAppearance } from "../components/appearance";
+import { ChartColumn, Palette } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import {
   Archive,
@@ -111,6 +114,8 @@ function Login({ reload }: { reload: () => Promise<void> }) {
                       "DIRECTOR",
                       "RECORDER",
                       "CONTROL",
+                      "LEAD",
+                      "AUDITOR",
                     ].map((id) => (
                       <option key={id}>
                         {id}-{team}
@@ -207,7 +212,11 @@ export default function Home() {
     [filter, setFilter] = useState("all"),
     [channel, setChannel] = useState("all");
   const [busy, setBusy] = useState(false);
+  const [personalize, settings] = useState(false),
+    [revision, refresh] = useState(0);
+  useAppearance(data?.preferences.settings);
   const reset = () => {
+    settings(false);
     setDraft(undefined);
     setItem(undefined);
     setSearch("");
@@ -250,9 +259,15 @@ export default function Home() {
     return <main className="login">Membuka ruang kerja…</main>;
   if (!data) return <Login reload={reload} />;
   const { user, items, drafts, people } = data;
+  const observer = ["LEAD", "AUDITOR"].includes(user.role);
+  const dashboard = (observer || tab === "dashboard") && data.reporting;
   const edit = people.length > 0;
   const finish = (message: string) => {
     reset();
+    if (dashboard) {
+      setTab("dashboard");
+      refresh((n) => n + 1);
+    }
     setNote(message);
     void reload();
   };
@@ -301,13 +316,24 @@ export default function Home() {
         <div className="wrap row justify-between">
           <Logo />
           <div className="tabs row">
-            <button
-              aria-pressed={tab === "inbox"}
-              onClick={() => setTab("inbox")}
-            >
-              <Inbox />
-              Kotak masuk
-            </button>
+            {data.reporting && (
+              <button
+                aria-pressed={dashboard}
+                onClick={() => setTab("dashboard")}
+              >
+                <ChartColumn />
+                Dashboard
+              </button>
+            )}
+            {!observer && (
+              <button
+                aria-pressed={tab === "inbox"}
+                onClick={() => setTab("inbox")}
+              >
+                <Inbox />
+                Kotak masuk
+              </button>
+            )}
             {edit && (
               <button
                 aria-pressed={tab === "draft"}
@@ -319,6 +345,13 @@ export default function Home() {
             )}
           </div>
           <div className="profile row">
+            <button
+              className="icon"
+              aria-label="Tampilan"
+              onClick={() => settings(true)}
+            >
+              <Palette />
+            </button>
             <span className="avatar">
               {user.name
                 .split(" ")
@@ -356,9 +389,17 @@ export default function Home() {
               <span className="dot" />
               Simulasi · {user.department}
             </div>
-            <h1>{tab === "inbox" ? "Kotak masuk" : "Draf saya"}</h1>
+            <h1>
+              {dashboard
+                ? "Dashboard"
+                : observer
+                  ? "Akses laporan dinonaktifkan"
+                  : tab === "inbox"
+                    ? "Kotak masuk"
+                    : "Draf saya"}
+            </h1>
           </div>
-          {edit && (
+          {edit && !dashboard && (
             <button
               className="primary"
               onClick={() =>
@@ -388,7 +429,9 @@ export default function Home() {
             {error} <button onClick={reload}>Coba lagi</button>
           </p>
         )}
-        {tab === "inbox" ? (
+        {dashboard ? (
+          <Dashboard open={observer ? undefined : open} refresh={revision} />
+        ) : observer ? null : tab === "inbox" ? (
           <>
             <section className="stats">
               {stats.map((s) => (
@@ -556,7 +599,7 @@ export default function Home() {
             )}
           </section>
         )}
-        {["PIC", "MANAGER"].includes(user.role) && (
+        {!dashboard && ["PIC", "MANAGER"].includes(user.role) && (
           <button
             className="secondary mt-4"
             aria-pressed={data.consent}
@@ -580,9 +623,19 @@ export default function Home() {
         )}
         <p className="hint row bottom">
           <FlaskConical />
-          Data sintetis · G4 · Semua pengiriman disimulasikan secara lokal.
+          Data sintetis · G5 · Semua pengiriman disimulasikan secara lokal.
         </p>
       </main>
+      {personalize && (
+        <AppearancePanel
+          initial={data.preferences}
+          save={(preferences) => {
+            settings(false);
+            setData((last) => (last ? { ...last, preferences } : last));
+          }}
+          close={() => settings(false)}
+        />
+      )}
       {draft && (
         <Editor
           draft={draft}

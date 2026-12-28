@@ -164,7 +164,12 @@ export async function operate(db: DB, raw: unknown) {
       await invalidate(db, id);
       return issue(db, id, cmd.action);
     case "POLICY":
-      check(cmd.mfa || !["DIRECTOR", "RECORDER", "CONTROL"].includes(u.role));
+      check(
+        cmd.mfa ||
+          !["DIRECTOR", "RECORDER", "CONTROL", "AUDITOR", "LEAD"].includes(
+            u.role,
+          ),
+      );
       await db.query("UPDATE users SET require_mfa=$2 WHERE id=$1", [
         id,
         cmd.mfa,
