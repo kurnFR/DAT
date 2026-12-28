@@ -11,6 +11,10 @@ const migrations = [
   "007_monitoring",
 ];
 await tx(async (db) => {
+  if (process.argv.includes("--pilot")) {
+    const { pilotDatabase } = await import("../deploy/readiness.ts");
+    await pilotDatabase(db);
+  }
   await db.query("SELECT pg_advisory_xact_lock(20261228)");
   await db.query(
     "CREATE TABLE IF NOT EXISTS dat_migrations(version int PRIMARY KEY, hash text NOT NULL)",
