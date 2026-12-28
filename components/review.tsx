@@ -10,22 +10,34 @@ import {
 import { Detail, date, errorText, label, api } from "../lib/client";
 
 import { Sheet } from "./ui/dialog";
-export function Status({ done }: { done: boolean }) {
+export function Status({
+  done,
+  correcting,
+}: {
+  done: boolean;
+  correcting?: boolean;
+}) {
   return (
     <span className={"pill " + (done ? "done" : "pending")}>
       {done ? <CheckCircle2 /> : <Clock3 />}
-      {done ? "Terverifikasi" : "Perlu verifikasi"}
+      {correcting
+        ? "Perlu koreksi"
+        : done
+          ? "Terverifikasi"
+          : "Perlu verifikasi"}
     </span>
   );
 }
 export function Review({
   item,
   canVerify,
+  correct,
   close,
   finish,
 }: {
   item: Detail;
   canVerify: boolean;
+  correct?: () => void;
   close: () => void;
   finish: (s: string) => void;
 }) {
@@ -91,7 +103,33 @@ export function Review({
       close={close}
     >
       <div className="stack">
-        <Status done={item.verified} />
+        <Status done={item.verified} correcting={!!item.reason} />
+        {item.reason && (
+          <div className="book">
+            <h3>Permintaan koreksi</h3>
+            <p>{item.reason}</p>
+            {correct && (
+              <button className="file" onClick={correct}>
+                Unggah koreksi
+              </button>
+            )}
+          </div>
+        )}
+        {item.versions.length > 1 && (
+          <div>
+            <h3>Versi pengajuan</h3>
+            {item.versions.map((v) => (
+              <div key={v.id} className="timeline">
+                <strong>
+                  Revisi {v.revision_no} · Versi {v.snapshot_no + 1} ·{" "}
+                  {v.uploader}
+                </strong>
+                {v.source_record && <p>Record {v.source_record}</p>}
+                <p>{v.note || v.reason}</p>
+              </div>
+            ))}
+          </div>
+        )}
         <dl>
           {[
             ["Nomor proposal", item.number],
@@ -127,7 +165,7 @@ export function Review({
             </a>
           ))}
         </div>
-        {canVerify && (
+        {canVerify && !item.reason && (
           <section className="book">
             <h3>Buku proposal</h3>
             {!book ? (
@@ -196,7 +234,39 @@ export function Review({
             </div>
           ))}
         </div>
-        {canVerify && !item.verified && (
+        {canVerify && !item.reason && item.channel === "MANUAL" && (
+          <details>
+            <summary>Minta koreksi berkas</summary>
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                setError("");
+                try {
+                  await api("proposals/" + item.id + "/correction", {
+                    revision: item.revision,
+                    reason: new FormData(e.currentTarget).get("reason"),
+                  });
+                  finish("Koreksi diminta. Verifikasi baru diperlukan.");
+                } catch (err) {
+                  setError(errorText(err));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <label>
+                Alasan koreksi
+                <input required maxLength={500} name="reason" />
+              </label>
+              <button disabled={busy} className="secondary">
+                Kirim permintaan koreksi
+              </button>
+            </form>
+          </details>
+        )}
+        {canVerify && !item.reason && !item.verified && (
           <>
             <label className="row">
               <input

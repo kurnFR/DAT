@@ -1,6 +1,14 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  challenge,
+  credential,
+  local,
+  federated,
+  session,
+} from "./identity.ts";
+import { matches, envelope } from "./signatures.ts";
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { config, digest, passwordHash, tx, type DB } from "./db.ts";
+import { config, digest, tx } from "./db.ts";
 import { fixtures } from "./fixtures.ts";
 import {
   check,
@@ -14,6 +22,7 @@ import {
   submitSource,
   submitDraft,
   saveDraft,
+  requestCorrection,
 } from "./intake.ts";
 import { preview, verify } from "./book.ts";
 
@@ -64,38 +73,6 @@ async function read(req: Request, limit: number) {
 async function body(req: Request) {
   return JSON.parse((await read(req, 32768)).toString());
 }
-async function login(db: DB, input: unknown) {
-  const { id, password } = z
-    .strictObject({ id: z.string().max(30), password: z.string().max(150) })
-    .parse(input);
-  const u = (
-    await db.query(
-      "SELECT *,locked_until>now() AS locked FROM users WHERE id=$1 AND active AND role<>'SOURCE' FOR UPDATE",
-      [id],
-    )
-  ).rows[0];
-  const denied = json(
-    { error: "Akun atau kata sandi tidak sesuai. Coba lagi nanti." },
-    401,
-  );
-  if (!u || u.locked) return denied;
-  if (!timingSafeEqual(await passwordHash(password, u.salt), u.password_hash)) {
-    await db.query(
-      "UPDATE users SET failures=(failures+1)%5,locked_until=CASE WHEN failures>=4 THEN now()+interval '5 minutes' END WHERE id=$1",
-      [id],
-    );
-    return denied;
-  }
-  const token = randomBytes(32).toString("hex");
-  await db.query("UPDATE users SET failures=0,locked_until=NULL WHERE id=$1", [
-    id,
-  ]);
-  await db.query(
-    "INSERT INTO sessions VALUES($1,$2,now()+interval '8 hours')",
-    [digest(token), id],
-  );
-  return json({ id }, 200, cookie(token));
-}
 export async function handle(req: Request) {
   try {
     const cfg = config();
@@ -125,7 +102,20 @@ export async function handle(req: Request) {
         401,
         "Token ditolak",
       );
-      const input = await body(req);
+      const raw = await read(req, 32768);
+      const time = req.headers.get("x-dat-time") ?? "";
+      check(
+        /^\d{10}$/.test(time) &&
+          Math.abs(Date.now() / 1000 - Number(time)) <= 300 &&
+          matches(
+            "INTAKE",
+            envelope(key, time, raw.toString()),
+            req.headers.get("x-dat-signature") ?? "",
+          ),
+        401,
+        "Tanda tangan sumber ditolak",
+      );
+      const input = JSON.parse(raw.toString());
       return await tx(async (db) => {
         const actor = (
           await db.query(
@@ -133,13 +123,98 @@ export async function handle(req: Request) {
           )
         ).rows[0];
         check(actor);
-        const result = await submitSource(db, actor, key, input);
-        return json(result, result.replay ? 200 : 201);
+        await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,1))", [
+          key,
+        ]);
+        const recordHash = digest(
+          typeof input?.sourceRecordId === "string"
+            ? input.sourceRecordId.trim()
+            : "",
+        );
+        await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,2))", [
+          recordHash,
+        ]);
+        await db.query("SAVEPOINT intake");
+        try {
+          const pinned = await db.query(
+            `SELECT i.id FROM integration_incidents i LEFT JOIN reconciliation r ON i.id=r.incident
+            WHERE (i.key_hash=$1 OR i.record_hash=$3) AND i.status=422 AND r.incident IS NULL AND i.request_hash<>$2
+             AND NOT EXISTS(SELECT FROM receipts WHERE actor='DEMO' AND operation='SOURCE' AND key=$4) LIMIT 1`,
+            [digest(key), digest(raw), recordHash, key],
+          );
+          check(!pinned.rowCount, 409, "Perubahan menunggu rekonsiliasi");
+          const result = await submitSource(db, actor, key, input);
+          return json(result, result.replay ? 200 : 201);
+        } catch (e) {
+          const problem =
+            (e as { code?: string }).code === "23505"
+              ? new Problem(409, "Identitas sudah terdaftar")
+              : e;
+          if (!(
+            problem instanceof Problem && [409, 422].includes(problem.status)
+          ))
+            throw e;
+          await db.query("ROLLBACK TO SAVEPOINT intake");
+          const incident = (
+            await db.query(
+              "INSERT INTO integration_incidents(request_hash,key_hash,status,reason,record_hash) VALUES($1,$2,$3,$4,$5) RETURNING id",
+              [
+                digest(raw),
+                digest(key),
+                problem.status,
+                problem.message,
+                recordHash,
+              ],
+            )
+          ).rows[0];
+          return json(
+            { error: problem.message, incidentId: incident.id },
+            problem.status,
+          );
+        }
       });
     }
-    if (post && path === "/api/login") {
+    if (post && path === "/api/credential") {
       const input = await body(req);
-      return await tx((db) => login(db, input));
+      await tx((db) => credential(db, input));
+      return json({ ok: true });
+    }
+    if (post && path === "/api/federation/challenge") {
+      const input = await body(req);
+      const { nonce, browser } = await tx((db) => challenge(db, input));
+      return json(
+        { nonce },
+        200,
+        "dat_challenge=" +
+          browser +
+          "; HttpOnly; SameSite=Strict; Path=/api/federation; Max-Age=120",
+      );
+    }
+    if (
+      post &&
+      (path === "/api/login" || path === "/api/federation/complete")
+    ) {
+      const input = await body(req);
+      const browser =
+        req.headers
+          .get("cookie")
+          ?.match(/(?:^|;\s*)dat_challenge=([a-f0-9]{64})(?:;|$)/)?.[1] ?? "";
+      return await tx(async (db) => {
+        const identity =
+          path === "/api/login"
+            ? { id: await local(db, input), via: undefined }
+            : await federated(db, input, browser);
+        if (!identity?.id)
+          return json(
+            { error: "Akun atau kredensial tidak sesuai. Coba lagi nanti." },
+            401,
+          );
+        return json(
+          { id: identity.id },
+          200,
+          cookie(await session(db, identity.id, identity.via)),
+        );
+      });
     }
     const token = req.headers
       .get("cookie")
@@ -227,7 +302,7 @@ export async function handle(req: Request) {
         return json(result, result.replay ? 200 : 201);
       }
       const match = path.match(
-        /^\/api\/(proposals|files)\/([^/]+)(\/(?:verify|book))?$/,
+        /^\/api\/(proposals|files)\/([^/]+)(\/(?:verify|book|correction))?$/,
       );
       if (match) {
         const [, kind, id, action] = match;
@@ -235,6 +310,10 @@ export async function handle(req: Request) {
           return kind === "files"
             ? binary(await download(db, user, id))
             : json(await detail(db, user, id));
+        if (post && action === "/correction" && kind === "proposals")
+          return json(
+            await requestCorrection(db, user, id, JSON.parse(raw!.toString())),
+          );
         if (post && action === "/book" && kind === "proposals") {
           const book = await preview(db, user, id, JSON.parse(raw!.toString()));
           return new Response(new Uint8Array(book.pdf), {

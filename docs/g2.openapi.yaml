@@ -1,0 +1,255 @@
+openapi: 3.1.0
+info:
+  title: DAT synthetic G2 API
+  version: 0.2.0
+  description: Local demo only. Browser POST requests require the configured Origin. No real identity or release endpoint.
+servers:
+  - url: http://127.0.0.1:3000/api
+paths:
+  /v1/integrations/proposals:
+    post:
+      operationId: submitSignedProposal
+      security: [{demoSource: []}]
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[a-zA-Z0-9:._-]{1,128}$'}}
+        - {name: X-DAT-Time, in: header, required: true, schema: {type: string, pattern: '^[0-9]{10}$'}}
+        - {name: X-DAT-Signature, in: header, required: true, schema: {$ref: '#/components/schemas/Hash'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Submission'}
+      responses:
+        '201': {$ref: '#/components/responses/Receipt'}
+        '200': {$ref: '#/components/responses/Receipt'}
+        '400': {description: Invalid input or unregistered fields}
+        '401': {description: Invalid demo credential or signature}
+        '409': {description: Key conflict or locked or mismatched predecessor}
+        '422': {description: Evidence or file rejected. Check incidentId.}
+  /proposals/{id}/correction:
+    post:
+      operationId: requestCorrection
+      security: [{session: []}]
+      parameters: [{$ref: '#/components/parameters/Proposal'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason]
+              properties:
+                revision: {type: string, format: uuid}
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200': {description: Manual proposal with pending correction}
+        '409': {description: Stale revision or source channel}
+  /drafts:
+    post:
+      operationId: saveDraft
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [fields]
+              properties:
+                fields:
+                  type: string
+                  description: JSON with id, version, pic, manager, title, category, number and evidence. Optional correction object contains proposal and revision UUIDs.
+                files:
+                  type: array
+                  maxItems: 5
+                  items: {type: string, format: binary}
+      responses:
+        '200': {description: Draft with file verdicts and incremented version}
+  /proposals/{id}/book:
+    post:
+      operationId: reviewBook
+      security: [{session: []}]
+      parameters: [{$ref: '#/components/parameters/Proposal'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              additionalProperties: false
+              properties:
+                revision: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Private PDF with X-Book-Hash, X-Book-Pages and X-Book-Ranges
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '409': {description: Pending correction or stale version}
+        '422': {description: Failed integrity check or scan}
+  /proposals/{id}/verify:
+    post:
+      operationId: verifyBook
+      security: [{session: []}]
+      parameters: [{$ref: '#/components/parameters/Proposal'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, confirmed, bookHash]
+              additionalProperties: false
+              properties:
+                revision: {type: string, format: uuid}
+                confirmed: {type: boolean, const: true}
+                bookHash: {$ref: '#/components/schemas/Hash'}
+      responses:
+        '200': {description: Verified proposal}
+        '409': {description: Missing access or pending correction or stale version}
+  /login:
+    post:
+      operationId: signIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, password]
+              additionalProperties: false
+              properties:
+                id: {type: string, maxLength: 30}
+                password: {type: string, format: password, maxLength: 150}
+                mfa: {type: string, maxLength: 64}
+      responses:
+        '200': {description: Local session cookie issued}
+        '401': {description: Invalid credentials or locked account}
+  /credential:
+    post:
+      operationId: redeemLocalCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, purpose, code, password]
+              properties:
+                id: {type: string}
+                purpose: {enum: [ACTIVATE, RESET]}
+                code: {type: string, minLength: 64, maxLength: 64}
+                password: {type: string, minLength: 15, maxLength: 150, format: password}
+      responses:
+        '200': {description: Code consumed and sessions revoked}
+        '401': {description: Code invalid or expired}
+  /federation/challenge:
+    post:
+      operationId: beginDemoFederation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider]
+              properties:
+                provider: {enum: [ENTRA, SOURCE]}
+      responses:
+        '200': {description: One-use nonce and HttpOnly dat_challenge cookie}
+        '403': {description: Provider disabled}
+  /federation/complete:
+    post:
+      operationId: completeDemoFederation
+      security: [{challenge: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider, payload, signature]
+              properties:
+                provider: {enum: [ENTRA, SOURCE]}
+                payload: {type: string, maxLength: 2048, description: Signed synthetic claims serialized as JSON by the local operator}
+                signature: {$ref: '#/components/schemas/Hash'}
+      responses:
+        '200': {description: Mapped session cookie issued}
+        '401': {description: Invalid assertion or missing mapping}
+        '403': {description: Provider disabled}
+components:
+  securitySchemes:
+    demoSource: {type: http, scheme: bearer}
+    session: {type: apiKey, in: cookie, name: dat_session}
+    challenge: {type: apiKey, in: cookie, name: dat_challenge}
+  parameters:
+    Proposal: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Receipt:
+      description: Immutable original receipt or idempotent replay
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [datProposalId, revisionId, revisionNo, status, replay]
+            properties:
+              datProposalId: {type: string, format: uuid}
+              revisionId: {type: string, format: uuid}
+              revisionNo: {type: integer}
+              status: {const: SUBMITTED}
+              replay: {type: boolean}
+  schemas:
+    Hash: {type: string, pattern: '^[a-f0-9]{64}$'}
+    Submission:
+      type: object
+      additionalProperties: false
+      required: [sourceSystemId, departmentCode, sourceRecordId, rootSourceRecordId, sourceRevision, proposalNumber, title, proposalType, submitterId, managerId, sentAt, approvalChain, documents]
+      properties:
+        sourceSystemId: {const: DEMO}
+        departmentCode: {const: A}
+        sourceRecordId: {type: string, minLength: 1, maxLength: 48}
+        rootSourceRecordId: {type: string, minLength: 1, maxLength: 140}
+        sourceRevision: {type: integer, minimum: 0, maximum: 2}
+        previousSourceRecordId: {type: string, minLength: 1, maxLength: 48}
+        datProposalId: {type: string, format: uuid}
+        revisionNote: {type: string, minLength: 1, maxLength: 140}
+        proposalNumber: {type: string, minLength: 1, maxLength: 55}
+        title: {type: string, minLength: 1, maxLength: 140}
+        proposalType: {type: string, minLength: 1, maxLength: 60}
+        submitterId: {const: PIC-A}
+        managerId: {const: MANAGER-A}
+        sentAt: {type: string, format: date-time}
+        approvalChain:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: Ordered PIC-A and MANAGER-A approvals with fresh evidenceRef then pending PRESIDENT_DIRECTOR. See scripts/source.mjs.
+          items: {type: object}
+        documents:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: MAIN HTML then ATTACHMENT JPEG with registered version references.
+          items:
+            type: object
+            required: [order, kind, type, versionRef, sha256]
+            additionalProperties: false
+            properties:
+              order: {enum: [1, 2]}
+              kind: {enum: [MAIN, ATTACHMENT]}
+              type: {enum: [text/html, image/jpeg]}
+              versionRef: {type: string}
+              sha256: {$ref: '#/components/schemas/Hash'}
+      if:
+        properties:
+          sourceRevision: {const: 0}
+      then:
+        not:
+          anyOf: [{required: [previousSourceRecordId]}, {required: [datProposalId]}, {required: [revisionNote]}]
+      else:
+        required: [previousSourceRecordId, datProposalId, revisionNote]

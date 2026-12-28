@@ -1,8 +1,8 @@
 # DAT development plan v7.3
 
-[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02B](docs/G2.md) implement ordered book assembly and hash-bound Secretary verification for synthetic revision zero. G2 remains open. Work orders 02C–02E and gates G3–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
+[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02E](docs/G2.md) support synthetic book assembly, verification, correction, source revisions, account lifecycle and offline scanning. G2 acceptance remains open pending D1, D2, D5 and real evidence. Gates G3–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
 
-The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner uses an exact synthetic sample allowlist. The source resolves fixed fixture references and cannot initiate network downloads.
+The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner combines the sample allowlist with an isolated marker check or an offline ClamAV test signature. The source resolves fixed fixture references and cannot initiate network downloads.
 
 ## 1. Start with two submissions and one inbox
 
@@ -63,7 +63,7 @@ These are development fixtures and design proposals. PRD Section 6.4 identifies 
 
 ### Intake
 
-Use POST `/api/v1/integrations/proposals` with a scoped machine identity, Idempotency-Key and immutable document references. Authenticate the source independently of the body. Agree OAuth client credentials or mutual TLS with the source team. For executable G1 requests use [the revision-zero fixture](scripts/source.mjs). The following is a proposed G2/G4 contract for record 35 after completion of record 9. It cannot be posted to the G1 fixture. D1 must approve the real mapping.
+Use POST `/api/v1/integrations/proposals` with a scoped machine identity, Idempotency-Key and immutable document references. Authenticate the source independently of the body. Agree OAuth client credentials or mutual TLS with the source team. For executable G2 requests use [the signed fixture](scripts/source.mjs) and the [synthetic OpenAPI contract](docs/g2.openapi.yaml). The following is a proposed G2/G4 contract for record 35 after completion of record 9. This production design example cannot be posted directly to the simulator. The demo uses A, MANAGER-A, per-file hashes and fresh synthetic evidence. D1 must approve the real mapping.
 
 ```json
 {
@@ -143,7 +143,7 @@ Use the [single acceptance matrix](DAT_MASTER_PRD.md#7-acceptance-matrix) for FR
 | 02D | D5 for enterprise provider | Identity activation, reset, revocation, sync and verified federation, mapping denials, Entra sandbox and recovery |
 | 02E | D1, D2, D5 and prior packages | Approved source, real scanner and isolation controls, negative access tests, performance samples and Secretary walkthrough. Collect sign-offs |
 
-Use the D1 and D5 checklists in the G2 runbook for 02C and 02D discovery. Preserve the G1 boundaries while synthetic. Management dependencies, evidence and decision owners are in [PRD Section 6](DAT_MASTER_PRD.md#6-project-management). Gate acceptance is separate from implementing a work package.
+The [G2 runbook](docs/G2.md) distinguishes automated simulation from pending D1, D2 and D5 approvals. Preserve the G1 boundaries while synthetic. Management dependencies, evidence and decision owners are in [PRD Section 6](DAT_MASTER_PRD.md#6-project-management). Gate acceptance is separate from implementing a work package.
 
 ## 7. Repository and change control
 

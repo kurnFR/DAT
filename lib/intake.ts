@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { type DB, digest } from "./db.ts";
-import { type Upload, fixtures, inspect, demoHtml } from "./fixtures.ts";
+import { type Upload, inspect } from "./fixtures.ts";
+import { registeredFiles } from "./source-fixture.ts";
+import { scan } from "./scanner.ts";
 export type Actor = {
   id: string;
   name: string;
@@ -36,13 +38,17 @@ const draftSchema = z.strictObject({
   version: z.int().min(0),
   ...basic,
   evidence: z.string().trim().max(500),
+  correction: z.strictObject({ proposal: uuid, revision: uuid }).optional(),
 });
 const sourceSchema = z.strictObject({
   sourceSystemId: z.literal("DEMO"),
   departmentCode: z.literal("A"),
   sourceRecordId: required.max(48),
   rootSourceRecordId: required,
-  sourceRevision: z.literal(0),
+  sourceRevision: z.int().min(0).max(2),
+  datProposalId: uuid.optional(),
+  previousSourceRecordId: required.max(48).optional(),
+  revisionNote: required.optional(),
   proposalNumber: basic.number,
   title: required,
   proposalType: basic.category,
@@ -54,13 +60,13 @@ const sourceSchema = z.strictObject({
       sequence: z.literal(1),
       actorId: z.literal("PIC-A"),
       status: z.literal("APPROVED"),
-      evidenceRef: z.literal("e1"),
+      evidenceRef: required,
     }),
     z.strictObject({
       sequence: z.literal(2),
       actorId: z.literal("MANAGER-A"),
       status: z.literal("APPROVED"),
-      evidenceRef: z.literal("e2"),
+      evidenceRef: required,
     }),
     z.strictObject({
       sequence: z.literal(3),
@@ -73,13 +79,15 @@ const sourceSchema = z.strictObject({
       order: z.literal(1),
       kind: z.literal("MAIN"),
       type: z.literal("text/html"),
-      versionRef: z.literal("demo-9-html"),
+      versionRef: required,
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
     }),
     z.strictObject({
       order: z.literal(2),
       kind: z.literal("ATTACHMENT"),
       type: z.literal("image/jpeg"),
-      versionRef: z.literal("demo-9-jpg"),
+      versionRef: required,
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
     }),
   ]),
 });
@@ -202,6 +210,11 @@ type Snapshot = {
   record?: string;
   draft?: string;
   files?: Upload[];
+  parent?: string;
+  predecessor?: string;
+  root?: string;
+  revisionNo?: number;
+  snapshotNo?: number;
 };
 const ids = `SELECT r.id AS "revisionId", r.proposal AS "datProposalId",r.revision_no AS "revisionNo" FROM revisions r`;
 async function submit(
@@ -230,8 +243,31 @@ async function submit(
   ).rows[0];
   if (old) {
     check(old.dept === user.dept);
+    // G1 signed no manifest hashes. Compare all old fields and both frozen file hashes before acknowledging a migrated retry.
+    let legacyMatch = false;
+    if (operation === "SOURCE" && old.fingerprint !== fingerprint) {
+      const input = sourceSchema.parse(body);
+      const legacy = {
+        ...input,
+        documents: input.documents.map(({ sha256, ...document }) => document),
+      };
+      if (
+        input.sourceRevision === 0 &&
+        digest(JSON.stringify(legacy)) === old.fingerprint
+      ) {
+        const files = (
+          await db.query(
+            "SELECT hash FROM files WHERE revision=$1 ORDER BY ordinal",
+            [old.revision],
+          )
+        ).rows;
+        legacyMatch =
+          files.length === input.documents.length &&
+          files.every((file, i) => file.hash === input.documents[i].sha256);
+      }
+    }
     check(
-      old.fingerprint === fingerprint,
+      old.fingerprint === fingerprint || legacyMatch,
       409,
       "Kunci sudah digunakan untuk data berbeda",
     );
@@ -243,25 +279,37 @@ async function submit(
   }
   const s = await prepare();
   await assignment(db, user, s.pic, s.manager);
-  const proposal = (
-    await db.query(
-      "INSERT INTO proposals(dept,channel,pic,manager,uploader,title,number,category) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
-      [
-        user.dept,
-        operation,
-        s.pic,
-        s.manager,
-        user.id,
-        s.title,
-        s.number,
-        s.category,
-      ],
-    )
-  ).rows[0].id;
+  const proposal =
+    s.parent ??
+    (
+      await db.query(
+        "INSERT INTO proposals(dept,channel,pic,manager,uploader,title,number,category) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+        [
+          user.dept,
+          operation,
+          s.pic,
+          s.manager,
+          user.id,
+          s.title,
+          s.number,
+          s.category,
+        ],
+      )
+    ).rows[0].id;
   const rev = (
     await db.query(
-      `INSERT INTO revisions(proposal,evidence,source_system,source_record,root_record,draft_id) VALUES ($1,$2,$3,$4,$4,$5) RETURNING id`,
-      [proposal, s.evidence, s.record ? user.id : null, s.record, s.draft],
+      `INSERT INTO revisions(proposal,evidence,source_system,source_record,root_record,draft_id,revision_no,snapshot_no,predecessor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [
+        proposal,
+        s.evidence,
+        s.record ? user.id : null,
+        s.record,
+        s.root,
+        s.draft,
+        s.revisionNo ?? 0,
+        s.snapshotNo ?? 0,
+        s.predecessor,
+      ],
     )
   ).rows[0].id;
   if (s.draft) {
@@ -285,7 +333,7 @@ async function submit(
   return {
     datProposalId: proposal,
     revisionId: rev,
-    revisionNo: 0,
+    revisionNo: s.revisionNo ?? 0,
     replay: false,
     status: "SUBMITTED",
   };
@@ -318,8 +366,28 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
       422,
       "Lengkapi bukti dan gunakan berkas contoh yang lolos pemeriksaan",
     );
+    const target = d.fields.correction;
+    let snapshotNo = 0;
+    if (target) {
+      const head = await current(db, user, target.proposal, target.revision);
+      check(
+        head.channel === "MANUAL" &&
+          head.reason &&
+          head.pic === d.fields.pic &&
+          head.manager === d.fields.manager &&
+          head.number === d.fields.number &&
+          head.title === d.fields.title &&
+          head.category === d.fields.category,
+        409,
+        "Koreksi tidak cocok dengan pengajuan",
+      );
+      snapshotNo = head.snapshot_no + 1;
+    }
     return {
       ...d.fields,
+      parent: target?.proposal,
+      predecessor: target?.revision,
+      snapshotNo,
       evidence: { reference: d.fields.evidence },
       draft: body.id,
     };
@@ -328,38 +396,174 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
 export function submitSource(db: DB, user: Actor, key: string, input: unknown) {
   check(user.id === "DEMO" && user.dept === "A" && user.role === "SOURCE");
   const body = sourceSchema.parse(input);
+  const n = body.sourceRevision;
+  const previous = body.previousSourceRecordId;
   check(
-    body.rootSourceRecordId === body.sourceRecordId,
+    n === 0
+      ? !body.datProposalId && !previous && !body.revisionNote
+      : body.datProposalId && previous && body.revisionNote,
+    400,
+    "Data revisi tidak lengkap",
+  );
+  check(
+    (n === 0) === (body.rootSourceRecordId === body.sourceRecordId),
     409,
     "Identitas awal berbeda",
   );
-  return submit(db, user, "SOURCE", key, body, async () => ({
-    pic: body.submitterId,
-    manager: body.managerId,
-    title: body.title,
-    number: body.proposalNumber,
-    category: body.proposalType,
-    evidence: body,
-    record: body.sourceRecordId,
-    files: [
-      {
-        name: "utama.html",
-        mime: "text/html",
-        ref: body.documents[0].versionRef,
-        data: Buffer.from(demoHtml),
-      },
-      { ...(await fixtures())[1], ref: body.documents[1].versionRef },
-    ],
-  }));
+  const prefix = n ? body.sourceRecordId + "-" : "";
+  check(
+    body.approvalChain[0].evidenceRef === prefix + "e1" &&
+      body.approvalChain[1].evidenceRef === prefix + "e2",
+    422,
+    "Bukti persetujuan tidak sesuai",
+  );
+  return submit(db, user, "SOURCE", key, body, async () => {
+    let predecessor: string | undefined;
+    if (body.datProposalId) {
+      const head = await lockHead(db, body.datProposalId, user.dept);
+      check(
+        head &&
+          head.source_system === user.id &&
+          head.root_record === body.rootSourceRecordId &&
+          head.source_record === previous &&
+          head.revision_no + 1 === n &&
+          head.unlocked &&
+          head.pic === body.submitterId &&
+          head.manager === body.managerId &&
+          head.number === body.proposalNumber &&
+          head.title === body.title &&
+          head.category === body.proposalType,
+        409,
+        "Rantai tidak sesuai atau sumber masih terkunci",
+      );
+      predecessor = head.id;
+    }
+    const files = await registeredFiles(n);
+    for (const [i, f] of files.entries()) {
+      const d = body.documents[i];
+      check(
+        f.ref === d.versionRef && digest(f.data) === d.sha256,
+        422,
+        "Referensi hilang atau isi sumber berubah",
+      );
+      check(await scan(f.data), 422, "Pemindaian sumber gagal");
+    }
+    return {
+      pic: body.submitterId,
+      manager: body.managerId,
+      title: body.title,
+      number: body.proposalNumber,
+      category: body.proposalType,
+      evidence: body,
+      record: body.sourceRecordId,
+      root: body.rootSourceRecordId,
+      parent: body.datProposalId,
+      revisionNo: n,
+      predecessor,
+      files,
+    };
+  });
 }
-const scoped = `p.dept=$1 AND ($2='SECRETARY' OR ($2='PIC' AND p.pic=$3) OR ($2='MANAGER' AND p.manager=$3))`;
+
+// Take the parent lock before reading the latest child in a fresh statement.
+async function lockHead(db: DB, id: string, dept: string) {
+  if (
+    !(
+      await db.query(
+        "SELECT id FROM proposals WHERE id=$1 AND dept=$2 FOR UPDATE",
+        [id, dept],
+      )
+    ).rowCount
+  )
+    return;
+  return (
+    await db.query(
+      `SELECT r.*,p.pic,p.manager,p.number,p.title,p.category,p.channel,c.reason,
+ EXISTS(SELECT FROM simulated_ack WHERE revision=r.id) unlocked
+ FROM revisions r JOIN proposals p ON p.id=r.proposal LEFT JOIN correction_requests c ON c.revision=r.id
+ WHERE r.proposal=$1 ORDER BY revision_no DESC,snapshot_no DESC LIMIT 1`,
+      [id],
+    )
+  ).rows[0];
+}
+export async function current(
+  db: DB,
+  user: Actor,
+  id: string,
+  revision: string,
+) {
+  const h = await lockHead(db, uuid.parse(id), user.dept);
+  check(
+    h &&
+      (user.role === "SECRETARY" || (user.role === "PIC" && user.id === h.pic)),
+    404,
+    "Proposal tidak ditemukan",
+  );
+  check(h.id === revision, 409, "Revisi sudah berubah");
+  return h;
+}
+export async function requestCorrection(
+  db: DB,
+  user: Actor,
+  id: string,
+  input: unknown,
+) {
+  check(user.role === "SECRETARY");
+  const { revision, reason } = z
+    .strictObject({ revision: uuid, reason: z.string().trim().min(1).max(500) })
+    .parse(input);
+  const h = await current(db, user, id, revision);
+  check(h.channel === "MANUAL", 409, "Koreksi sumber memerlukan rekonsiliasi");
+  await db.query(
+    "INSERT INTO correction_requests(revision,actor,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+    [revision, user.id, reason],
+  );
+  const result = await detail(db, user, id);
+  check(
+    result.reason === reason && result.requester === user.id,
+    409,
+    "Koreksi sudah diminta",
+  );
+  return result;
+}
+
+// CLI/test fixture only. No HTTP route may manufacture an ACK.
+export async function simulateAck(
+  db: DB,
+  proposal: string,
+  revision: string,
+  outcome: string,
+) {
+  const head = await lockHead(db, uuid.parse(proposal), "A");
+  check(
+    head && head.id === revision && head.channel === "SOURCE" && !head.unlocked,
+    409,
+    "Revisi tidak aktif",
+  );
+  check(
+    (
+      await db.query(
+        "SELECT 1 FROM audit WHERE revision=$1 AND event='VERIFIED' AND book_hash IS NOT NULL",
+        [revision],
+      )
+    ).rowCount,
+    409,
+    "Buku belum diverifikasi",
+  );
+  await db.query("INSERT INTO simulated_ack(revision,outcome) VALUES($1,$2)", [
+    revision,
+    z.enum(["REJECTED", "REVISION_REQUIRED"]).parse(outcome),
+  ]);
+}
+const scoped = `p.dept=$1 AND ($2='SECRETARY' OR ($2='PIC' AND p.pic=$3) OR ($2='MANAGER' AND p.manager=$3 AND EXISTS(SELECT FROM users assigned WHERE assigned.id=p.pic AND assigned.active AND assigned.dept=p.dept AND assigned.manager=$3)))`;
 const params = (user: Actor) => [user.dept, user.role, user.id];
 export async function inbox(db: DB, user: Actor, id?: string) {
   const result = await db.query(
-    `SELECT p.*,r.id revision,r.revision_no,pic.name owner, mgr.name manager_name,u.name sender,
- EXISTS(SELECT FROM audit WHERE revision=r.id AND event='VERIFIED') verified,
+    `SELECT p.*,receipt.actor uploader,r.id revision,r.revision_no,r.snapshot_no,c.reason,c.actor requester,pic.name owner, mgr.name manager_name,u.name sender,
+ (c.revision IS NULL AND EXISTS(SELECT FROM audit WHERE revision=r.id AND event='VERIFIED')) verified,
  (SELECT count(*)::int FROM files WHERE revision=r.id) file_count
- FROM proposals p JOIN revisions r ON p.id=r.proposal JOIN users pic ON pic.id=p.pic JOIN users mgr ON mgr.id=p.manager JOIN users u ON u.id=p.uploader
+ FROM proposals p JOIN LATERAL (SELECT * FROM revisions WHERE proposal=p.id ORDER BY revision_no DESC,snapshot_no DESC LIMIT 1) r ON true
+ LEFT JOIN correction_requests c ON c.revision=r.id JOIN users pic ON pic.id=p.pic JOIN users mgr ON mgr.id=p.manager JOIN receipts receipt ON receipt.revision=r.id JOIN users u ON u.id=receipt.actor
  WHERE ${scoped} AND ($4::uuid IS NULL OR p.id=$4) ORDER BY p.seq DESC`,
     [...params(user), id],
   );
@@ -381,7 +585,14 @@ export async function detail(db: DB, user: Actor, id: string) {
   const evidence = (
     await db.query("SELECT evidence FROM revisions WHERE id=$1", ref)
   ).rows[0].evidence;
-  return { ...p, history, files, evidence };
+  const versions = (
+    await db.query(
+      `SELECT r.id,r.revision_no,r.snapshot_no,r.source_record,r.evidence->>'revisionNote' note,
+ c.reason,c.actor requester,c.requested_at,receipt.actor uploader FROM revisions r JOIN receipts receipt ON receipt.revision=r.id LEFT JOIN correction_requests c ON c.revision=r.id WHERE r.proposal=$1 ORDER BY revision_no,snapshot_no`,
+      [id],
+    )
+  ).rows;
+  return { ...p, history, files, evidence, versions };
 }
 export async function download(db: DB, user: Actor, id: string) {
   const file = (

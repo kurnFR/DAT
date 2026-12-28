@@ -97,7 +97,13 @@ export function Editor({
   };
   return (
     <Sheet
-      title={draft.version ? "Edit draf" : "Proposal baru"}
+      title={
+        fields.correction
+          ? "Koreksi berkas"
+          : draft.version
+            ? "Edit draf"
+            : "Proposal baru"
+      }
       subtitle="Unggah manual"
       close={() => {
         if (!busy) close();
@@ -118,6 +124,7 @@ export function Editor({
             <input
               required
               maxLength={140}
+              readOnly={!!fields.correction}
               value={fields.title}
               onChange={(e) => change({ title: e.target.value })}
               placeholder="Contoh: Perlengkapan ruang kerja"
@@ -129,6 +136,7 @@ export function Editor({
               <input
                 required
                 maxLength={55}
+                readOnly={!!fields.correction}
                 value={fields.number}
                 onChange={(e) => change({ number: e.target.value })}
                 placeholder="PR-001"
@@ -139,6 +147,7 @@ export function Editor({
               <input
                 required
                 maxLength={60}
+                readOnly={!!fields.correction}
                 value={fields.category}
                 onChange={(e) => change({ category: e.target.value })}
               />
@@ -148,6 +157,7 @@ export function Editor({
             <label>
               PIC
               <select
+                disabled={!!fields.correction}
                 value={fields.pic}
                 onChange={(e) =>
                   change({

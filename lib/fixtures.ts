@@ -2,8 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { digest } from "./db.ts";
 
-export const demoHtml =
-  "<h1>Program etalase toko</h1><p>Demo DAT / 12 unit</p>";
+import { scan } from "./scanner.ts";
 export type Upload = { name: string; mime: string; data: Buffer; ref?: string };
 async function samples() {
   const pdf = await PDFDocument.create();
@@ -43,7 +42,7 @@ export function fixtures() {
   return (cache ??= samples());
 }
 
-// No AV engine in G1. Only exact generated samples pass this isolated demo.
+// Keep the fixture allowlist in addition to the isolated scan.
 export async function inspect(file: Upload) {
   const { name, mime, data } = file;
   const type = name.toLowerCase().split(".").pop();
@@ -59,6 +58,7 @@ export async function inspect(file: Upload) {
       data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a");
   if (!allowed || !/^[^/\\\x00-\x1f]{1,96}\.[a-zA-Z]+$/.test(name))
     return "INVALID";
+  if (!(await scan(data))) return "QUARANTINED";
   return (await fixtures()).some(
     (f) => f.mime === mime && digest(f.data) === digest(data),
   )

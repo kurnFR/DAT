@@ -11,6 +11,10 @@ export type Item = {
   category: string;
   revision: string;
   revision_no: number;
+  snapshot_no: number;
+  reason: string | null;
+  pic: string;
+  manager: string;
   channel: string;
   owner: string;
   manager_name: string;
@@ -35,6 +39,7 @@ export type Fields = {
   pic: string;
   manager: string;
   evidence: string;
+  correction?: { proposal: string; revision: string };
 };
 export type Draft = {
   id: string;
@@ -49,6 +54,15 @@ export type State = {
   people: Person[];
 };
 export type Detail = Item & {
+  versions: {
+    id: string;
+    revision_no: number;
+    snapshot_no: number;
+    source_record?: string;
+    note?: string;
+    reason?: string;
+    uploader: string;
+  }[];
   history: {
     actor: string;
     name: string;

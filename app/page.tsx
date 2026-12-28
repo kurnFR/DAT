@@ -44,6 +44,9 @@ function Logo() {
 }
 function Login({ reload }: { reload: () => Promise<void> }) {
   const [error, setError] = useState("");
+  const [purpose, setPurpose] = useState("LOGIN");
+  const [custom, setCustom] = useState(false);
+  const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
   return (
     <main className="login">
@@ -53,15 +56,22 @@ function Login({ reload }: { reload: () => Promise<void> }) {
         <h1>Masuk ke ruang kerja</h1>
         <p>Gunakan akun simulasi dari departemen Anda.</p>
         <form
+          key={purpose}
           className="stack"
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
             try {
-              await api(
-                "login",
-                Object.fromEntries(new FormData(e.currentTarget)),
-              );
+              const data = Object.fromEntries(new FormData(e.currentTarget));
+              setError("");
+              setSuccess("");
+              if (purpose !== "LOGIN") {
+                await api("credential", { ...data, purpose });
+                setPurpose("LOGIN");
+                setSuccess("Kata sandi tersimpan. Silakan masuk.");
+                return;
+              }
+              await api("login", data);
               await reload();
             } catch (e) {
               setError(errorText(e));
@@ -72,36 +82,103 @@ function Login({ reload }: { reload: () => Promise<void> }) {
         >
           <label>
             Akun
-            <select aria-label="Akun" name="id">
-              {["A", "B"].map((team) => (
-                <optgroup
-                  label={team === "A" ? "Komersial" : "Operasional"}
-                  key={team}
-                >
-                  {["SECRETARY", "PIC", "PIC2", "MANAGER"].map((id) => (
-                    <option key={id}>
-                      {id}-{team}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            {custom ? (
+              <input
+                name="id"
+                required
+                maxLength={30}
+                placeholder="ID hasil sinkronisasi"
+              />
+            ) : (
+              <select
+                aria-label="Akun"
+                name="id"
+                onChange={(e) => {
+                  if (e.target.value === "other") setCustom(true);
+                }}
+              >
+                {["A", "B"].map((team) => (
+                  <optgroup
+                    label={team === "A" ? "Komersial" : "Operasional"}
+                    key={team}
+                  >
+                    {["SECRETARY", "PIC", "PIC2", "MANAGER"].map((id) => (
+                      <option key={id}>
+                        {id}-{team}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="other">Akun sinkronisasi…</option>
+              </select>
+            )}
           </label>
+          {custom && (
+            <button type="button" onClick={() => setCustom(false)}>
+              Gunakan akun bawaan
+            </button>
+          )}
           <label>
-            Kata sandi
+            {purpose === "LOGIN"
+              ? "Kata sandi"
+              : "Kata sandi baru (minimal 15 karakter)"}
             <input
               name="password"
               type="password"
               required
-              autoComplete="current-password"
+              autoComplete={
+                purpose === "LOGIN" ? "current-password" : "new-password"
+              }
             />
           </label>
+          {purpose === "LOGIN" ? (
+            <details>
+              <summary>Kode MFA jika diwajibkan</summary>
+              <input
+                aria-label="Kode MFA"
+                type="password"
+                maxLength={64}
+                name="mfa"
+              />
+            </details>
+          ) : (
+            <label>
+              Kode sekali pakai
+              <input name="code" type="password" maxLength={64} required />
+            </label>
+          )}
+          {success && <p role="status">{success}</p>}
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={busy}>
-            {busy ? "Memeriksa…" : "Masuk"}
+            {busy
+              ? "Memeriksa…"
+              : purpose === "LOGIN"
+                ? "Masuk"
+                : "Simpan kata sandi"}
             <ChevronRight />
           </button>
         </form>
+        <div className="row gap-4 mt-4 text-sm">
+          {["LOGIN", "ACTIVATE", "RESET"]
+            .filter((v) => v !== purpose)
+            .map((v) => (
+              <button
+                key={v}
+                disabled={busy}
+                onClick={() => {
+                  setPurpose(v);
+                  setError("");
+                  setSuccess("");
+                }}
+              >
+                {v === "LOGIN"
+                  ? "Kembali masuk"
+                  : v === "ACTIVATE"
+                    ? "Aktivasi akun"
+                    : "Atur ulang"}
+              </button>
+            ))}
+        </div>
         <p className="row hint">
           <FlaskConical />
           Lingkungan uji dengan data sintetis
@@ -365,7 +442,7 @@ export default function Home() {
                   </span>
                   <span className="owner">{i.owner}</span>
                   <span className="time">{date(i.created_at)}</span>
-                  <Status done={i.verified} />
+                  <Status done={i.verified} correcting={!!i.reason} />
                   <ChevronRight className="go" />
                 </button>
               ))}
@@ -421,7 +498,7 @@ export default function Home() {
         )}
         <p className="hint row bottom">
           <FlaskConical />
-          Data sintetis · Verifikasi Sekretaris adalah tahap terakhir pada G1.
+          Data sintetis · G2 · Keputusan dan rilis belum tersedia.
         </p>
       </main>
       {draft && (
@@ -441,6 +518,30 @@ export default function Home() {
           key={item.revision}
           item={item}
           canVerify={user.role === "SECRETARY"}
+          correct={
+            edit
+              ? () => {
+                  setDraft({
+                    id: crypto.randomUUID(),
+                    version: 0,
+                    files: [],
+                    fields: {
+                      title: item.title,
+                      number: item.number,
+                      category: item.category,
+                      pic: item.pic,
+                      manager: item.manager,
+                      evidence: "",
+                      correction: {
+                        proposal: item.id,
+                        revision: item.revision,
+                      },
+                    },
+                  });
+                  setItem(undefined);
+                }
+              : undefined
+          }
           close={() => setItem(undefined)}
           finish={finish}
         />
