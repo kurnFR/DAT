@@ -1,6 +1,6 @@
 # DAT development plan v7.3
 
-[Master PRD v7.3](DAT_MASTER_PRD.md) govern the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. G2–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
+[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02B](docs/G2.md) implement ordered book assembly and hash-bound Secretary verification for synthetic revision zero. G2 remains open. Work orders 02C–02E and gates G3–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
 
 The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner uses an exact synthetic sample allowlist. The source resolves fixed fixture references and cannot initiate network downloads.
 
@@ -31,7 +31,7 @@ Keep Forward and production delivery unavailable in this increment. Use simulate
 
 ## 3. Lifecycle and authority
 
-Use [the three master flowcharts](DAT_MASTER_PRD.md#5-workflow-and-recovery) for intake, decision and publication. The table below describes the target lifecycle. G1 supports submission and a separate verification event only. In particular, SUBMITTED is distinct from a Secretary clicking Receive.
+Use [the three master flowcharts](DAT_MASTER_PRD.md#5-workflow-and-recovery) for intake, decision and publication. The table below describes the target lifecycle. G1 supports submission and a separate verification event. G2 requires the Secretary to request the current book before confirming it. In particular, SUBMITTED is distinct from a Secretary clicking Receive.
 
 Keep review state, AI status, decision, Hold, evidence readiness, release, acknowledgment and delivery separate. Derive the grid label from these fields.
 
@@ -104,11 +104,11 @@ Use POST `/api/v1/integrations/proposals` with a scoped machine identity, Idempo
 
 Treat corrections before forwarding as versioned submissions under the current review cycle. For an integrated correction, require a source-agreed replacement protocol under D1. Until then, retry retrieval only for the same manifest and send changed content to reconciliation. Never bypass source identity or idempotency checks. For a manual correction, retain prior versions, reset verification and invalidate all derived content. Neither path increments the Director revision counter until a completed negative decision is followed by a valid resubmission.
 
-Keep the v7.1 external AI rule (policy B, default A). Require positive classification approval before any external transfer, including fallback. Missing or mixed classifications use the most restrictive applicable treatment, with unknown data kept local. Treat document text, retrieved pages and model output as untrusted input. Allow only typed, permission-checked tools. Revalidate page anchors, input hash and access when applying an edit. No model can call a state-changing workflow command.
+Apply PRD §2.5. Keep data local by default. Require positive classification approval before any external transfer, including fallback. Missing or mixed classifications use the most restrictive applicable treatment, with unknown data kept local. Treat document text, retrieved pages and model output as untrusted input. Allow only typed, permission-checked tools. Revalidate page anchors, input hash and access when applying an edit. No model can call a state-changing workflow command.
 
 ### Transaction and release rules
 
-Within one PostgreSQL transaction, recheck authorization and version, lock the active revision, validate the transition and persist business state, command receipt, audit and outbox. Enforce one decision and one release per revision using separate unique constraints. Roll back all writes on failure. Build artifacts asynchronously against frozen inputs. Check the artifact before publishing. Workers must tolerate replay after a crash.
+Within one PostgreSQL transaction, recheck authorization and version, lock the active revision, validate the transition and persist business state, command receipt, audit and outbox. Enforce one decision and one release per revision using separate unique constraints. Roll back all writes on failure. Build production artifacts asynchronously against frozen inputs. Synthetic 02A renders synchronously on first access under the revision lock. Check the artifact before publishing. Workers must tolerate replay after a crash.
 
 Apply [PRD Figure 2 and the release table](DAT_MASTER_PRD.md#52-decision-and-release-eligibility). Time zero is the decision commit. Snapshot the policy and working calendar. Hold stops automatic release only. Confirmed manual release stays available in every approval mode when evidence is ready. Keep reminder and release deadlines unchanged. On removal of an overdue Hold, recheck at the next scheduler pass. Suppress every subsequent attempt after an actual release.
 
@@ -143,7 +143,7 @@ Use the [single acceptance matrix](DAT_MASTER_PRD.md#7-acceptance-matrix) for FR
 | 02D | D5 for enterprise provider | Identity activation, reset, revocation, sync and verified federation, mapping denials, Entra sandbox and recovery |
 | 02E | D1, D2, D5 and prior packages | Approved source, real scanner and isolation controls, negative access tests, performance samples and Secretary walkthrough. Collect sign-offs |
 
-Run 02C and 02D discovery in parallel with 02A. Preserve the G1 boundaries while synthetic. Management dependencies, evidence and decision owners are in [PRD Section 6](DAT_MASTER_PRD.md#6-project-management). Gate acceptance is separate from implementing a work package.
+Use the D1 and D5 checklists in the G2 runbook for 02C and 02D discovery. Preserve the G1 boundaries while synthetic. Management dependencies, evidence and decision owners are in [PRD Section 6](DAT_MASTER_PRD.md#6-project-management). Gate acceptance is separate from implementing a work package.
 
 ## 7. Repository and change control
 

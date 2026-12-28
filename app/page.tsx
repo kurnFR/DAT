@@ -438,6 +438,7 @@ export default function Home() {
       )}
       {item && (
         <Review
+          key={item.revision}
           item={item}
           canVerify={user.role === "SECRETARY"}
           close={() => setItem(undefined)}

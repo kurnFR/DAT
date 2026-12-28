@@ -53,6 +53,7 @@ export type Detail = Item & {
     actor: string;
     name: string;
     event: string;
+    book_hash: string | null;
     happened_at: string;
   }[];
   files: Doc[];

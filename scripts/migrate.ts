@@ -1,20 +1,36 @@
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { demoPassword, digest, passwordHash, pool, tx } from "../lib/db.ts";
-const sql = await readFile("db/migrations/001_intake.sql", "utf8");
+const migrations = ["001_intake", "002_books"];
 await tx(async (db) => {
   await db.query("SELECT pg_advisory_xact_lock(20261228)");
   await db.query(
     "CREATE TABLE IF NOT EXISTS dat_migrations(version int PRIMARY KEY, hash text NOT NULL)",
   );
-  const { rows } = await db.query(
-    "SELECT hash FROM dat_migrations WHERE version=1",
-  );
-  if (rows.length) {
-    if (rows[0].hash !== digest(sql)) throw Error("Applied migration changed");
-    return;
+  for (const [index, name] of migrations.entries()) {
+    const version = index + 1;
+    const sql = await readFile("db/migrations/" + name + ".sql", "utf8");
+    const { rows } = await db.query(
+      "SELECT hash FROM dat_migrations WHERE version=$1",
+      [version],
+    );
+    if (rows.length) {
+      if (rows[0].hash !== digest(sql))
+        throw Error("Applied migration changed: " + name);
+      continue;
+    }
+    await db.query(sql);
+    if (version === 1) await seed(db);
+    await db.query("INSERT INTO dat_migrations VALUES($1,$2)", [
+      version,
+      digest(sql),
+    ]);
   }
-  await db.query(sql);
+});
+console.log("DAT synthetic schema ready");
+await pool().end();
+
+async function seed(db: import("../lib/db.ts").DB) {
   for (const [dept, team, names] of [
     [
       "A",
@@ -44,7 +60,4 @@ await tx(async (db) => {
   await db.query(
     "INSERT INTO users(id,name,dept,role) VALUES('DEMO','Aplikasi Pusat','A','SOURCE')",
   );
-  await db.query("INSERT INTO dat_migrations VALUES(1,$1)", [digest(sql)]);
-});
-console.log("DAT G1 schema ready");
-await pool().end();
+}
