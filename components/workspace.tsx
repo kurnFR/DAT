@@ -1,0 +1,942 @@
+"use client";
+import {
+  useState,
+  useEffect,
+  useRef,
+  type RefObject,
+  type PointerEvent,
+} from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  PenLine,
+  Highlighter,
+  Strikethrough,
+  Signature,
+  Undo2,
+  FileCheck2,
+} from "lucide-react";
+import { api, date, errorText, label, type Detail } from "../lib/client";
+import type { Analysis, Snippet } from "../lib/assistance";
+
+const palette = {
+  teal: "#067862",
+  red: "#bb3445",
+  blue: "#195ac1",
+  gold: "#f8b900",
+};
+const tools = {
+  PEN: ["Pena", PenLine],
+  SIGN: ["Paraf", Signature],
+  HIGHLIGHT: ["Stabilo", Highlighter],
+  STRIKE: ["Coret", Strikethrough],
+} as const;
+const outcomes = {
+  APPROVED: "Setujui",
+  REJECTED: "Tolak",
+  REVISION_REQUIRED: "Minta revisi",
+};
+export const pendingLabels: Record<string, string> = {
+  APPROVED: "Disetujui · belum dirilis",
+  REJECTED: "Ditolak · belum dirilis",
+  REVISION_REQUIRED: "Revisi · belum dirilis",
+  REVOKED: "Bukti dicabut",
+};
+type Point = [number, number];
+type Color = keyof typeof palette;
+type Mark = {
+  kind: keyof typeof tools | "AI";
+  points: Point[];
+  page: number;
+  color: Color;
+  quote?: string;
+};
+type Layer = {
+  actor: string;
+  role: string;
+  marks: Mark[];
+  note: string;
+  version: number;
+};
+type State = {
+  ai: Analysis | null;
+  version: number;
+  editable: boolean;
+  layers: Layer[];
+  data: {
+    forwarded_at?: string;
+    actor?: string;
+    method?: string;
+    reason?: string;
+    outcome?: string;
+    decided_at: string;
+    token?: string;
+    final_hash?: string;
+    scan_hash?: string;
+    revoked_at?: string;
+    revocation_reason?: string;
+  };
+  actions: { actor: string; event: string; occurred_at: string }[];
+  opened: { actor: string; first_requested_at: string }[];
+};
+type Answer = {
+  text: string;
+  citations: Snippet[];
+  preview?: Snippet;
+  source?: string;
+  data?: { period: string; idr: number; queried_at: string }[];
+};
+const events: Record<string, string> = {
+  RECEIVED: "Diterima",
+  PRINTED: "Cetak dikonfirmasi",
+  FORWARDED: "Diteruskan",
+  DECIDED: "Diputuskan",
+  REVOKED: "Dicabut",
+};
+const aiMark = (s: Snippet, color: Color): Mark => ({
+  kind: "AI",
+  color,
+  page: s.page,
+  quote: s.quote,
+  points: [
+    [s.x, s.y],
+    [s.x + s.w, s.y + s.h],
+  ],
+});
+function Ink({ mark }: { mark: Mark }) {
+  const { points, color, kind } = mark;
+  const [x, y] = points[0],
+    [u, v] = points.at(-1)!;
+  if (kind === "AI" || kind === "HIGHLIGHT")
+    return (
+      <rect
+        x={Math.min(x, u) * 1000}
+        y={Math.min(y, v) * 1415}
+        width={Math.abs(x - u) * 1000}
+        height={Math.max(12, Math.abs(y - v) * 1415)}
+        fill={palette[color]}
+        opacity={0.33}
+      />
+    );
+  const path = kind === "STRIKE" ? [points[0], points.at(-1)!] : points;
+  return (
+    <polyline
+      points={path.map(([x, y]) => [1000 * x, 1415 * y].join(",")).join(" ")}
+      fill="none"
+      stroke={palette[color]}
+      strokeWidth={4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  );
+}
+
+export function EvidenceCheck({ token }: { token: string }) {
+  const [result, setResult] = useState("");
+  return (
+    <div className="book">
+      <h3>Periksa keaslian PDF</h3>
+      <p>Unggah PDF final. QR saja tidak membuktikan isi berkas.</p>
+      <input
+        type="file"
+        accept=".pdf"
+        aria-label="Periksa PDF final"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          setResult("Memeriksa…");
+          try {
+            const res = await fetch("/api/evidence/" + token, {
+              method: "POST",
+              body: file,
+              cache: "no-store",
+            });
+            const r = await res.json();
+            setResult(
+              !res.ok
+                ? r.error
+                : r.revoked
+                  ? "Bukti telah dicabut"
+                  : r.valid
+                    ? "Dokumen cocok · " + r.id
+                    : "Isi PDF tidak cocok",
+            );
+          } catch {
+            setResult("Pemeriksaan gagal. Coba kembali.");
+          }
+        }}
+      />
+      <strong aria-live="polite">{result}</strong>
+    </div>
+  );
+}
+
+export function Workspace({
+  item,
+  book,
+  user,
+  finish,
+  flush,
+}: {
+  item: Detail;
+  book: { url: string; hash: string; pages: number };
+  user: { role: string; id: string };
+  finish: (s: string) => void;
+  flush: RefObject<(() => Promise<boolean>) | null>;
+}) {
+  const [state, setState] = useState<State>(),
+    [page, setPage] = useState(1),
+    [image, setImage] = useState(""),
+    [imageError, setImageError] = useState(false);
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [note, setNote] = useState(""),
+    [marks, setMarks] = useState<Mark[]>([]),
+    [stroke, setStroke] = useState<Mark>(),
+    [dirty, setDirty] = useState(false),
+    [saving, setSaving] = useState(false);
+  const [tool, setTool] = useState<keyof typeof tools>("PEN"),
+    [color, setColor] = useState<Color>("teal"),
+    [query, setQuery] = useState(""),
+    [answer, setAnswer] = useState<Answer>(),
+    [target, setTarget] = useState<Snippet>();
+  const [decision, setDecision] = useState<keyof typeof outcomes>(),
+    [reason, setReason] = useState(""),
+    [scan, setScan] = useState<File>(),
+    [returned, setReturned] = useState(false),
+    [forward, setForward] = useState(false);
+  const edits = useRef(0);
+  const latest = useRef({ note, marks });
+  const version = useRef(0),
+    pending = useRef<Promise<boolean> | null>(null);
+  const endpoint = "proposals/" + item.id + "/review";
+  const payload = (action: string, extra: object = {}) => ({
+    revision: item.revision,
+    bookHash: book.hash,
+    action,
+    ...extra,
+  });
+  const send = <T,>(action: string, extra?: object) =>
+    api<T>(endpoint, payload(action, extra));
+  async function binary(action: string, extra?: object) {
+    const r = await fetch("/api/" + endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload(action, extra)),
+      cache: "no-store",
+    });
+    if (!r.ok) throw Error((await r.json()).error);
+    return URL.createObjectURL(await r.blob());
+  }
+  async function refresh() {
+    const s = await send<State>("OPEN");
+    setState(s);
+    version.current = s.version;
+    const own = s.layers.find((l) => l.actor === user.id);
+    setMarks(own?.marks ?? []);
+    latest.current = { marks: own?.marks ?? [], note: own?.note ?? "" };
+    setNote(own?.note ?? "");
+    setDirty(false);
+  }
+  useEffect(() => {
+    void refresh().catch((e) => setError(errorText(e)));
+  }, []);
+  useEffect(() => {
+    let active = true,
+      url = "";
+    setImage("");
+    setImageError(false);
+    void binary("PAGE", { page })
+      .then((path) => {
+        if (active) {
+          url = path;
+          setImage(path);
+        } else URL.revokeObjectURL(path);
+      })
+      .catch(() => {
+        if (active) setImageError(true);
+      });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [page]);
+  function save(): Promise<boolean> {
+    if (pending.current) return pending.current;
+    if (!dirty) return Promise.resolve(true);
+    setSaving(true);
+    // Keep typing during autosave. A later edit must never be marked saved
+    // by the response to an earlier version.
+    pending.current = (async () => {
+      let checkpoint: number;
+      do {
+        checkpoint = edits.current;
+        const r = await send<{ version: number }>("SAVE", {
+          version: version.current,
+          ...latest.current,
+        });
+        version.current = r.version;
+      } while (checkpoint !== edits.current);
+      setDirty(false);
+      setError("");
+      return true;
+    })()
+      .catch((e) => {
+        setError("Belum tersimpan. " + errorText(e));
+        return false;
+      })
+      .finally(() => {
+        pending.current = null;
+        setSaving(false);
+      });
+    return pending.current;
+  }
+  useEffect(() => {
+    flush.current = save;
+    if (!dirty) return;
+    const guard = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
+    const timer = setTimeout(() => void save(), 900);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("beforeunload", guard);
+    };
+  }, [dirty, marks, note]);
+  async function perform(op: () => Promise<void>) {
+    if (busy || saving) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (await save()) await op();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function update(m: Mark[]) {
+    latest.current.marks = m;
+    edits.current++;
+    setMarks(m);
+    setDirty(true);
+  }
+  function position(e: PointerEvent<SVGSVGElement>): Point {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const unit = (v: number) =>
+      Math.min(1, Math.max(0, Math.round(v * 10000) / 10000));
+    return [
+      unit((e.clientX - rect.left) / rect.width),
+      unit((e.clientY - rect.top) / rect.height),
+    ];
+  }
+  const suggest = (s: Snippet) => {
+    setPage(s.page);
+    setTarget(s);
+  };
+  const secret = user.role === "SECRETARY",
+    paper = user.role === "RECORDER";
+  if (!state)
+    return (
+      <div className="book">
+        {error ? <p role="alert">{error}</p> : "Menyiapkan buku dan bukti…"}
+      </div>
+    );
+  const { ai, editable, data } = state;
+  const printed = state.actions.some((a) => a.event === "PRINTED"),
+    received = state.actions.some((a) => a.event === "RECEIVED");
+  const blocked = busy || saving;
+  const readOnly = state.layers.filter((l) => l.actor !== user.id);
+  const active = [
+    ...readOnly.flatMap((l) => l.marks),
+    ...marks,
+    ...(stroke ? [stroke] : []),
+    ...(target ? [aiMark(target, color)] : []),
+  ];
+  return (
+    <div className="desk">
+      <div className="viewer">
+        <div className="row justify-between">
+          <div className="row">
+            <button
+              aria-label="Sebelumnya"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            <strong>
+              Hal. {page} / {book.pages}
+            </strong>
+            <button
+              aria-label="Berikutnya"
+              disabled={page >= book.pages}
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+          <a href={book.url} download={label(item) + ".pdf"}>
+            Unduh buku PDF
+          </a>
+        </div>
+        {editable && (
+          <div className="toolbar">
+            {(Object.keys(tools) as (keyof typeof tools)[]).map((t) => {
+              const [title, Icon] = tools[t];
+              return (
+                <button
+                  key={t}
+                  aria-pressed={tool === t}
+                  onClick={() => setTool(t)}
+                >
+                  <Icon />
+                  {title}
+                </button>
+              );
+            })}
+            <button
+              disabled={blocked || !marks.length}
+              onClick={() => update(marks.slice(0, -1))}
+            >
+              <Undo2 />
+              Urungkan
+            </button>
+            <div className="row">
+              {(Object.keys(palette) as Color[]).map((c) => (
+                <button
+                  key={c}
+                  aria-label={c}
+                  aria-pressed={color === c}
+                  className="swatch"
+                  style={{ background: palette[c] }}
+                  onClick={() => setColor(c)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="folio">
+          {image ? (
+            <>
+              <img src={image} alt={"Buku halaman " + page} />
+              <svg
+                aria-label="Kanvas anotasi"
+                viewBox="0 0 1000 1415"
+                preserveAspectRatio="none"
+                style={{ touchAction: editable ? "none" : "auto" }}
+                onPointerDown={(e) => {
+                  if (
+                    !editable ||
+                    blocked ||
+                    !e.isPrimary ||
+                    marks.length >= 60
+                  )
+                    return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setStroke({ page, kind: tool, color, points: [position(e)] });
+                }}
+                onPointerMove={(e) => {
+                  if (stroke && e.isPrimary && stroke.points.length < 399)
+                    setStroke({
+                      ...stroke,
+                      points: [...stroke.points, position(e)],
+                    });
+                }}
+                onPointerCancel={() => setStroke(undefined)}
+                onPointerUp={(e) => {
+                  if (!stroke || !e.isPrimary) return;
+                  update([
+                    ...marks,
+                    { ...stroke, points: [...stroke.points, position(e)] },
+                  ]);
+                  setStroke(undefined);
+                }}
+              >
+                {active
+                  .filter((m) => m.page === page)
+                  .map((m, i) => (
+                    <Ink key={i} mark={m} />
+                  ))}
+              </svg>
+            </>
+          ) : (
+            <p>
+              {imageError
+                ? "Gambar tidak tersedia. Unduh buku untuk pemeriksaan manual."
+                : "Memuat halaman…"}
+            </p>
+          )}
+        </div>
+        {editable && (
+          <p className="hint">
+            Paraf dan anotasi tidak memberikan persetujuan. {marks.length}/60
+            tanda.
+          </p>
+        )}
+      </div>
+      <div className="desk-side">
+        {error && <p role="alert">{error}</p>}
+        {data.outcome && (
+          <section className="decision-note">
+            <h3>{pendingLabels[data.revoked_at ? "REVOKED" : data.outcome]}</h3>
+            <p>
+              {data.method === "PAPER"
+                ? "Kertas · dicatat oleh"
+                : "Elektronik · dikonfirmasi oleh"}{" "}
+              {data.actor}
+            </p>
+            <p>{date(data.decided_at)}</p>
+            <p>{data.reason || "Tanpa alasan Direktur"}</p>
+            {data.method === "PAPER" && (
+              <p>{data.scan_hash ? "Pindaian terlampir" : "Tanpa pindaian"}</p>
+            )}
+            {data.revoked_at ? (
+              <p>{data.revocation_reason}</p>
+            ) : data.token ? (
+              <>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    perform(async () => {
+                      const link = document.createElement("a");
+                      link.href = await binary("FINAL");
+                      link.download = label(item) + "-final.pdf";
+                      link.click();
+                      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+                    })
+                  }
+                >
+                  Unduh PDF final
+                </button>
+                <details>
+                  <summary>SHA-256 final</summary>
+                  <code>{data.final_hash}</code>
+                </details>
+                <EvidenceCheck token={data.token} />
+              </>
+            ) : (
+              data.outcome === "APPROVED" && (
+                <>
+                  <p>Stempel tertunda. Rilis diblokir.</p>
+                  {secret && (
+                    <button
+                      onClick={() =>
+                        perform(async () => {
+                          await send("RETRY_STAMP");
+                          await refresh();
+                        })
+                      }
+                    >
+                      Coba stempel lagi
+                    </button>
+                  )}
+                </>
+              )
+            )}
+            {user.role === "CONTROL" && !data.revoked_at && (
+              <details>
+                <summary>Cabut bukti</summary>
+                <input
+                  aria-label="Alasan pencabutan"
+                  placeholder="Alasan pencabutan"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                <button
+                  disabled={!reason.trim() || busy}
+                  onClick={() =>
+                    perform(async () => {
+                      await send("REVOKE", { confirmed: true, reason });
+                      finish("Pencabutan tercatat.");
+                    })
+                  }
+                >
+                  Konfirmasi pencabutan
+                </button>
+              </details>
+            )}
+          </section>
+        )}
+        {editable && (
+          <section>
+            <h3>Catatan tinjauan</h3>
+            <textarea
+              aria-label="Catatan tinjauan"
+              placeholder="Tambahkan catatan…"
+              maxLength={1500}
+              rows={3}
+              readOnly={busy}
+              value={note}
+              onChange={(e) => {
+                latest.current.note = e.target.value;
+                edits.current++;
+                setNote(e.target.value);
+                setDirty(true);
+              }}
+            />
+            <div className="row justify-between">
+              <span aria-live="polite">
+                {saving
+                  ? "Menyimpan…"
+                  : dirty
+                    ? "Belum tersimpan"
+                    : version.current
+                      ? "Draf tersimpan"
+                      : "Belum ada catatan"}
+              </span>
+              <button disabled={blocked || !dirty} onClick={() => void save()}>
+                Simpan draf
+              </button>
+            </div>
+            {marks.map((m, i) => (
+              <div key={i} className="mark-row">
+                <span>
+                  Hal. {m.page} ·{" "}
+                  {m.quote ?? tools[m.kind === "AI" ? "HIGHLIGHT" : m.kind][0]}
+                </span>
+                <button
+                  disabled={blocked}
+                  onClick={() =>
+                    update(marks.map((v, k) => (i === k ? { ...v, color } : v)))
+                  }
+                >
+                  Warnai
+                </button>
+                <button
+                  disabled={blocked}
+                  onClick={() => update(marks.filter((_, k) => k !== i))}
+                >
+                  Hapus
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+        {state.layers
+          .filter((l) => l.note && (!editable || l.actor !== user.id))
+          .map((l) => (
+            <section key={l.actor}>
+              <h3>Catatan · {l.actor}</h3>
+              <p>{l.note}</p>
+            </section>
+          ))}
+        {ai && (
+          <section>
+            <h3>Bantuan AI lokal</h3>
+            {ai.status === "UNAVAILABLE" ? (
+              <p className="warn">
+                AI UNAVAILABLE · Tinjau seluruh isi buku secara manual.
+              </p>
+            ) : (
+              <>
+                <p>
+                  {label(item)} · R{item.revision_no} · OCR dan pencarian
+                  kutipan
+                </p>
+                {ai.previous ? (
+                  <details open>
+                    <summary>Perubahan dari versi sebelumnya</summary>
+                    {ai.removed.map((l, i) => (
+                      <p key={i}>
+                        − Hal. {l.page} · {l.quote}
+                      </p>
+                    ))}
+                    {ai.added.map((l, i) => (
+                      <p key={i}>
+                        + Hal. {l.page} · {l.quote}
+                      </p>
+                    ))}
+                    {!ai.removed.length && !ai.added.length && (
+                      <p>Tidak ada perubahan teks yang terdeteksi.</p>
+                    )}
+                  </details>
+                ) : (
+                  <p>Belum ada versi pembanding.</p>
+                )}
+                {item.versions.at(-2)?.reason && (
+                  <p>
+                    Periksa kembali permintaan sebelumnya ·{" "}
+                    {item.versions.at(-2)?.reason}
+                  </p>
+                )}
+                {!ai.lines.length && (
+                  <p>Bukti teks tidak cukup. Periksa gambar asli.</p>
+                )}
+                {ai.suggestions.map((l, i) => (
+                  <button
+                    key={i}
+                    className="suggestion"
+                    onClick={() => suggest(l)}
+                  >
+                    Hal. {l.page} · {l.quote}
+                  </button>
+                ))}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void perform(async () => {
+                      const r = await send<Answer>("ASK", { question: query });
+                      setAnswer(r);
+                      if (r.preview) suggest(r.preview);
+                    });
+                  }}
+                >
+                  <label>
+                    Tanya isi buku
+                    <input
+                      maxLength={300}
+                      required
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Contoh · sorot total"
+                    />
+                  </label>
+                  <button className="secondary" disabled={blocked}>
+                    Tanya asisten
+                  </button>
+                </form>
+                {answer && (
+                  <div aria-live="polite">
+                    <p>{answer.text}</p>
+                    {answer.citations.map((l, i) => (
+                      <button
+                        key={i}
+                        className="suggestion"
+                        onClick={() => suggest(l)}
+                      >
+                        Hal. {l.page} · {l.quote}
+                      </button>
+                    ))}
+                    {answer.data?.map((r) => (
+                      <p key={r.period}>
+                        {answer.source} · {r.period} · Rp{" "}
+                        {r.idr.toLocaleString("id-ID")} · {date(r.queried_at)}
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {target && (
+                  <div className="decision-note">
+                    <strong>Pratinjau · Hal. {target.page}</strong>
+                    <p>{target.quote}</p>
+                    {editable && (
+                      <button
+                        disabled={blocked}
+                        onClick={() => {
+                          update([...marks, aiMark(target, color)]);
+                          setTarget(undefined);
+                        }}
+                      >
+                        Terapkan sorotan
+                      </button>
+                    )}
+                    <button onClick={() => setTarget(undefined)}>
+                      Tutup pratinjau
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+        {secret && !data.outcome && (
+          <section>
+            <h3>
+              {data.forwarded_at
+                ? "Diteruskan ke Direktur"
+                : "Pemeriksaan Sekretaris"}
+            </h3>
+            {!received && (
+              <button
+                className="secondary"
+                disabled={blocked}
+                onClick={() =>
+                  perform(async () => {
+                    await send("RECEIVED", { confirmed: true });
+                    await refresh();
+                  })
+                }
+              >
+                Konfirmasi penerimaan
+              </button>
+            )}
+            {received && !printed && (
+              <details>
+                <summary>Catat cetak kertas</summary>
+                <p>
+                  Cetak PDF yang diunduh. Konfirmasi hanya setelah cetak
+                  selesai.
+                </p>
+                <button
+                  disabled={blocked}
+                  onClick={() =>
+                    perform(async () => {
+                      await send("PRINTED", { confirmed: true });
+                      await refresh();
+                    })
+                  }
+                >
+                  Konfirmasi sudah dicetak
+                </button>
+              </details>
+            )}
+            {received && !data.forwarded_at && (
+              <>
+                {!forward ? (
+                  <button
+                    className="primary"
+                    disabled={blocked}
+                    onClick={() => setForward(true)}
+                  >
+                    Teruskan ke Direktur
+                  </button>
+                ) : (
+                  <>
+                    <p>
+                      Periksa kelengkapan, koreksi dan bukti. Catatan akan
+                      dikunci. AI {ai?.status}.
+                    </p>
+                    <button
+                      className="primary"
+                      disabled={blocked}
+                      onClick={() =>
+                        perform(async () => {
+                          await send("FORWARD", {
+                            version: version.current,
+                            confirmed: true,
+                            aiStatus: ai?.status,
+                          });
+                          finish("Buku diteruskan ke Direktur.");
+                        })
+                      }
+                    >
+                      Konfirmasi penerusan
+                    </button>
+                    <button onClick={() => setForward(false)}>Batal</button>
+                  </>
+                )}
+              </>
+            )}
+          </section>
+        )}
+        {(paper || user.role === "DIRECTOR") && !data.outcome && (
+          <section>
+            <h3>
+              {paper
+                ? "Kertas · akun kelolaan · operator " + user.id
+                : "Keputusan Direktur"}
+            </h3>
+            {paper && !printed ? (
+              <p>Menunggu konfirmasi cetak Sekretaris.</p>
+            ) : !decision ? (
+              <>
+                {(Object.keys(outcomes) as (keyof typeof outcomes)[]).map(
+                  (d) => (
+                    <button
+                      key={d}
+                      className={d === "APPROVED" ? "primary" : "secondary"}
+                      disabled={blocked}
+                      onClick={() => setDecision(d)}
+                    >
+                      {outcomes[d]}
+                    </button>
+                  ),
+                )}
+              </>
+            ) : (
+              <>
+                <strong>
+                  {outcomes[decision]} · {label(item)} · R{item.revision_no}
+                </strong>
+                <p>SHA-256 · {book.hash.slice(0, 16)}…</p>
+                <label>
+                  Alasan Direktur (opsional)
+                  <textarea
+                    value={reason}
+                    maxLength={500}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                </label>
+                {paper && (
+                  <>
+                    <label className="row">
+                      <input
+                        type="checkbox"
+                        checked={returned}
+                        onChange={(e) => setReturned(e.target.checked)}
+                      />
+                      Keputusan kertas sudah diterima
+                    </label>
+                    <label>
+                      Pindaian PDF contoh (opsional)
+                      <input
+                        type="file"
+                        accept=".pdf"
+                        onChange={(e) => setScan(e.target.files?.[0])}
+                      />
+                    </label>
+                  </>
+                )}
+                <button
+                  className="primary"
+                  disabled={blocked || (paper && !returned)}
+                  onClick={() =>
+                    perform(async () => {
+                      if (scan && scan.size > 2097152)
+                        throw Error("Pindaian terlalu besar");
+                      const file = scan
+                        ? await new Promise<string>((ok, fail) => {
+                            const reader = new FileReader();
+                            reader.onload = () =>
+                              ok(String(reader.result).split(",")[1]);
+                            reader.onerror = () =>
+                              fail(Error("Gagal membaca pindaian"));
+                            reader.readAsDataURL(scan);
+                          })
+                        : undefined;
+                      await send("DECIDE", {
+                        version: version.current,
+                        outcome: decision,
+                        confirmed: true,
+                        reason,
+                        method: paper ? "PAPER" : "ELECTRONIC",
+                        ...(paper ? { returned, scan: file } : {}),
+                      });
+                      finish("Keputusan tercatat. Hasil belum dirilis.");
+                    })
+                  }
+                >
+                  <FileCheck2 />
+                  Konfirmasi keputusan
+                </button>
+                <button
+                  disabled={blocked}
+                  onClick={() => setDecision(undefined)}
+                >
+                  Batal
+                </button>
+              </>
+            )}
+          </section>
+        )}
+        <details>
+          <summary>Jejak pemeriksaan</summary>
+          {state.opened.map((o) => (
+            <p key={o.actor}>
+              {o.actor} · Buka pertama · {date(o.first_requested_at)}
+            </p>
+          ))}
+          {state.actions.map((a) => (
+            <p key={a.event}>
+              {a.actor} · {events[a.event]} · {date(a.occurred_at)}
+            </p>
+          ))}
+        </details>
+      </div>
+    </div>
+  );
+}

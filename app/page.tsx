@@ -31,6 +31,7 @@ import {
   api,
 } from "../lib/client";
 import { Editor } from "../components/editor";
+import { EvidenceCheck } from "../components/workspace";
 import { Review, Status } from "../components/review";
 function Logo() {
   return (
@@ -102,7 +103,15 @@ function Login({ reload }: { reload: () => Promise<void> }) {
                     label={team === "A" ? "Komersial" : "Operasional"}
                     key={team}
                   >
-                    {["SECRETARY", "PIC", "PIC2", "MANAGER"].map((id) => (
+                    {[
+                      "SECRETARY",
+                      "PIC",
+                      "PIC2",
+                      "MANAGER",
+                      "DIRECTOR",
+                      "RECORDER",
+                      "CONTROL",
+                    ].map((id) => (
                       <option key={id}>
                         {id}-{team}
                       </option>
@@ -247,25 +256,34 @@ export default function Home() {
       setError(errorText(e));
     }
   };
+  const reviewer = ["DIRECTOR", "RECORDER", "CONTROL"].includes(user.role);
+  const verifyToken = new URLSearchParams(window.location.search).get("verify");
+  const done = (item: (typeof items)[number]) =>
+    reviewer ? !!item.outcome : item.verified;
   const visible = items.filter(
     (p) =>
-      (filter === "all" || p.verified === (filter === "done")) &&
+      (filter === "all" || done(p) === (filter === "done")) &&
       (channel === "all" || p.channel === channel) &&
       [p.title, p.number, p.owner, label(p)]
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
-  const verified = items.filter((i) => i.verified).length;
+  const verified = items.filter(done).length;
   const stats = [
     { name: "Semua proposal", value: items.length, id: "all", icon: Archive },
     {
-      name: "Perlu verifikasi",
+      name: reviewer ? "Perlu keputusan" : "Perlu verifikasi",
       value: items.length - verified,
       id: "wait",
       icon: Clock3,
     },
-    { name: "Terverifikasi", value: verified, id: "done", icon: CheckCircle2 },
+    {
+      name: reviewer ? "Sudah diputuskan" : "Terverifikasi",
+      value: verified,
+      id: "done",
+      icon: CheckCircle2,
+    },
   ];
   return (
     <>
@@ -352,6 +370,11 @@ export default function Home() {
             </button>
           )}
         </div>
+        {verifyToken &&
+          /^[a-f0-9]{48}$/.test(verifyToken) &&
+          (reviewer || user.role === "SECRETARY") && (
+            <EvidenceCheck token={verifyToken} />
+          )}
         {note && <p role="status">{note}</p>}
         {error && (
           <p role="alert">
@@ -442,7 +465,7 @@ export default function Home() {
                   </span>
                   <span className="owner">{i.owner}</span>
                   <span className="time">{date(i.created_at)}</span>
-                  <Status done={i.verified} correcting={!!i.reason} />
+                  <Status done={i.verified} correcting={!!i.reason} item={i} />
                   <ChevronRight className="go" />
                 </button>
               ))}
@@ -498,7 +521,7 @@ export default function Home() {
         )}
         <p className="hint row bottom">
           <FlaskConical />
-          Data sintetis · G2 · Keputusan dan rilis belum tersedia.
+          Data sintetis · G3 · Hasil belum dirilis ke penerima.
         </p>
       </main>
       {draft && (
@@ -517,6 +540,7 @@ export default function Home() {
         <Review
           key={item.revision}
           item={item}
+          user={user}
           canVerify={user.role === "SECRETARY"}
           correct={
             edit

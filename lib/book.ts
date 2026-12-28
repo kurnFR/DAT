@@ -123,14 +123,14 @@ async function assemble(revision: string, parts: Part[]): Promise<Book> {
   const pdf = Buffer.from(await doc.save());
   return { pdf, hash: digest(pdf), pages: doc.getPageCount(), manifest };
 }
-async function resolveBook(
+export async function resolveBook(
   db: DB,
   user: Actor,
   id: string,
   revision: string,
   create: boolean,
 ) {
-  check(user.role === "SECRETARY");
+  check(["SECRETARY", "DIRECTOR", "RECORDER", "CONTROL"].includes(user.role));
   const head = await current(db, user, id, revision);
   check(!head.reason, 409, "Menunggu koreksi dokumen");
   const p = await detail(db, user, id);
@@ -199,6 +199,7 @@ export async function verify(db: DB, user: Actor, id: string, input: unknown) {
     })
     .parse(input);
   const { book, p } = await resolveBook(db, user, id, revision, false);
+  check(!p.forwarded, 409, "Sudah diteruskan");
   await assignment(db, user, p.pic, p.manager);
   check(book.hash === bookHash, 409, "Buku berbeda. Buka kembali buku.");
   const args = [revision, user.id, bookHash];

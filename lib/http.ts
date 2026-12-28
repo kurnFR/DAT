@@ -1,3 +1,6 @@
+import { review } from "./review.ts";
+import { stamp, validateArtifact } from "./evidence.ts";
+import { current } from "./intake.ts";
 import {
   challenge,
   credential,
@@ -9,7 +12,7 @@ import { matches, envelope } from "./signatures.ts";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { config, digest, tx } from "./db.ts";
-import { fixtures } from "./fixtures.ts";
+import { allSamples } from "./fixtures.ts";
 import {
   check,
   Problem,
@@ -234,19 +237,61 @@ export async function handle(req: Request) {
           ).rowCount,
         ),
       );
+    const evidence = post && path.match(/^\/api\/evidence\/([0-9a-f]{48})$/);
+    const workspace = post && path.match(/^\/api\/proposals\/([^/]+)\/review$/);
+    const receive = post && path.match(/^\/api\/proposals\/([^/]+)\/receive$/);
     const raw =
       post && path !== "/api/logout"
-        ? await read(req, isDraft ? 10600000 : 32768)
+        ? await read(
+            req,
+            isDraft ? 10600000 : evidence || workspace ? 3000000 : 32768,
+          )
         : null;
-    return await tx(async (db) => {
+    const result = await tx(async (db) => {
       const user: Actor = (
         await db.query(
           users +
-            "JOIN sessions s ON s.actor=u.id WHERE s.digest=$1 AND s.expires_at>now() AND u.active AND u.role<>'SOURCE' FOR SHARE OF u",
+            "JOIN sessions s ON s.actor=u.id WHERE s.digest=$1 AND s.expires_at>now() AND u.active AND u.role<>'SOURCE' AND (NOT u.require_mfa OR s.mfa_verified) FOR SHARE OF u",
           [sid],
         )
       ).rows[0];
       check(user, 401, "Sesi berakhir");
+      if (evidence)
+        return json(await validateArtifact(db, user, evidence[1], raw!));
+      if (receive) {
+        check(user.role === "SECRETARY");
+        const { revision, confirmed } = z
+          .strictObject({ revision: z.uuid(), confirmed: z.literal(true) })
+          .parse(JSON.parse(raw!.toString()));
+        const head = await current(db, user, receive[1], revision);
+        check(
+          confirmed && !head.reason && !head.forwarded && !head.unlocked,
+          409,
+          "Revisi tidak aktif",
+        );
+        await db.query(
+          "INSERT INTO review_events(revision,actor,role,event) VALUES($1,$2,'SECRETARY','RECEIVED') ON CONFLICT DO NOTHING",
+          [revision, user.id],
+        );
+        return json({ ok: true });
+      }
+      if (workspace) {
+        const output = await review(
+          db,
+          user,
+          workspace[1],
+          JSON.parse(raw!.toString()),
+        );
+        if (output.kind === "stamp") return output;
+        if (output.kind === "json") return json(output.value);
+        return new Response(new Uint8Array(output.bytes), {
+          headers: {
+            ...headers,
+            "Content-Type":
+              output.kind === "png" ? "image/png" : "application/pdf",
+          },
+        });
+      }
       if (post && path === "/api/logout") {
         await db.query("DELETE FROM sessions WHERE digest=$1", [sid]);
         return json({ ok: true }, 200, cookie(""));
@@ -259,7 +304,7 @@ export async function handle(req: Request) {
           people: await directory(db, user),
         });
       if (!post && path.startsWith("/api/samples/")) {
-        const s = (await fixtures()).find(
+        const s = (await allSamples()).find(
           (f) => path === "/api/samples/" + f.name,
         );
         check(s, 404, "Contoh tidak ditemukan");
@@ -333,6 +378,12 @@ export async function handle(req: Request) {
           return json(await verify(db, user, id, JSON.parse(raw!.toString())));
       }
       throw new Problem(404, "Tidak ditemukan");
+    });
+    if (result instanceof Response) return result;
+    return json({
+      outcome: "APPROVED",
+      released: false,
+      stamped: await stamp(result.revision),
     });
   } catch (e) {
     if (e instanceof Problem) return json({ error: e.message }, e.status);

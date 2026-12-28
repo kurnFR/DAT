@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { source } from "../scripts/source.mjs";
 import { randomUUID } from "node:crypto";
-import { config, demoPassword } from "../lib/db.ts";
+import { operate } from "../lib/identity.ts";
+import { config, demoPassword, tx, pool } from "../lib/db.ts";
 
 const { origin, token } = config();
 const run = randomUUID().slice(0, 8);
@@ -64,6 +65,11 @@ try {
   const signIn = async (id) => {
     await page.getByRole("combobox", { name: "Akun" }).selectOption(id);
     await label("Kata sandi").fill(demoPassword(id));
+    if (id.startsWith("DIRECTOR-") || id.startsWith("RECORDER-")) {
+      const { code } = await tx((db) => operate(db, { action: "MFA", id }));
+      await page.getByText(/Kode MFA jika/).click();
+      await label("Kode MFA").fill(code);
+    }
     await btn("Masuk").click();
     await btn("Muat ulang").waitFor();
   };
@@ -184,9 +190,67 @@ try {
   await reviewBook("corrected");
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
+  await btn("Keluar").click();
+  await page.setViewportSize({ width: 1366, height: 930 });
+  await signIn("SECRETARY-A");
+  async function desk(receive = false) {
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.locator(".record").getByText(title, { exact: true }).click();
+    if (receive) await btn("Konfirmasi penerimaan").click();
+    await btn("Buka buku PDF").click();
+    await page.locator(".folio img").waitFor({ timeout: 25000 });
+    await fit();
+  }
+  await desk(true);
+  await label("Tanya isi buku").fill("sorot 12 unit");
+  await btn("Tanya asisten").click();
+  await btn("Terapkan sorotan").click();
+  await page.getByText("Draf tersimpan", { exact: true }).waitFor();
+  await btn("Teruskan ke Direktur").click();
+  await btn("Konfirmasi penerusan").click();
+  await page.getByText("Buku diteruskan ke Direktur.").waitFor();
+  await btn("Keluar").click();
+  await signIn("DIRECTOR-A");
+  await desk();
+  await btn("Paraf").click();
+  const box = await page.locator(".folio svg").boundingBox();
+  await page.mouse.move(box.x + 70, box.y + 210);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 140, box.y + 190, { steps: 8 });
+  await page.mouse.move(box.x + 170, box.y + 215, { steps: 6 });
+  await page.mouse.up();
+  await label("Catatan tinjauan").fill("Periksa jumlah dan lampiran");
+  await btn("Tutup").click();
+  await desk();
+  assert.equal(
+    await label("Catatan tinjauan").inputValue(),
+    "Periksa jumlah dan lampiran",
+  );
+  assert.equal(await page.locator(".folio polyline").count(), 1);
+  await page.screenshot({ path: "test-results/director.png" });
+  await btn("Tolak").click();
+  await btn("Batal").click();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await fit();
+  await page.screenshot({ path: "test-results/director-phone.png" });
+  await btn("Setujui").click();
+  await btn("Konfirmasi keputusan").click();
+  await page.getByText("Keputusan tercatat. Hasil belum dirilis.").waitFor();
+  await page
+    .locator(".record")
+    .filter({ hasText: title })
+    .getByText("Disetujui · belum dirilis", { exact: true })
+    .waitFor();
+  await desk();
+  const saved = page.waitForEvent("download");
+  await btn("Unduh PDF final").click();
+  await (await saved).saveAs("test-results/stamped.pdf");
+  await label("Periksa PDF final").setInputFiles("test-results/stamped.pdf");
+  await page.getByText(/Dokumen cocok/).waitFor();
+  await fit();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification and responsive views",
+    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, approval and stamped PDF verification",
   );
 } catch (e) {
   if (page)
@@ -196,5 +260,6 @@ try {
   throw e;
 } finally {
   await browser?.close();
+  await pool().end();
   server.kill("SIGTERM");
 }

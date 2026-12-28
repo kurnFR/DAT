@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const secret = () => randomBytes(24).toString("hex");
-const keys = ["DAT_SIGN_INTAKE", "DAT_SIGN_ENTRA", "DAT_SIGN_SOURCE"];
+const extra = ["A", "B"].flatMap((team) =>
+  ["DIRECTOR", "RECORDER", "CONTROL"].map(
+    (r) => "DAT_PASSWORD_" + r + "_" + team,
+  ),
+);
+const keys = [...extra, "DAT_SIGN_INTAKE", "DAT_SIGN_ENTRA", "DAT_SIGN_SOURCE"];
 if (process.argv[2] === "--upgrade") {
   const current = readFileSync(".env.local", "utf8");
   if (!/^DAT_MODE=synthetic$/m.test(current))
