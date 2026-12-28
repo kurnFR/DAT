@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { pool, tx } from "../lib/db.ts";
-import { simulateAck } from "../lib/intake.ts";
+import { policy } from "../lib/policy.ts";
 import { issuers, operate } from "../lib/identity.ts";
 import { sign } from "../lib/signatures.ts";
 
@@ -9,18 +9,21 @@ try {
   const input = JSON.parse(process.argv[2] ?? "{}");
   const result = await tx(async (db) => {
     switch (input.action) {
-      case "ACK": {
-        const { proposal, revision, outcome } = z
-          .strictObject({
-            action: z.literal("ACK"),
-            proposal: z.uuid(),
-            revision: z.uuid(),
-            outcome: z.enum(["REJECTED", "REVISION_REQUIRED"]),
-          })
-          .parse(input);
-        await simulateAck(db, proposal, revision, outcome);
-        return;
-      }
+      case "RELEASE_POLICY":
+      case "RELEASE_POLICIES":
+        return policy(db, input);
+      case "DISTRIBUTION":
+        return (
+          await db.query(
+            "SELECT * FROM delivery_status WHERE state NOT IN ('DELIVERED','SUPPRESSED') ORDER BY next_at NULLS FIRST",
+          )
+        ).rows;
+      case "SOURCE_RESULTS":
+        return (
+          await db.query(
+            "SELECT payload,applied_at FROM demo_source_results ORDER BY applied_at DESC",
+          )
+        ).rows;
       case "INCIDENTS":
         return (
           await db.query(

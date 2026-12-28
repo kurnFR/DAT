@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Archive,
   BriefcaseBusiness,
@@ -217,26 +217,34 @@ export default function Home() {
     setNote("");
     setError("");
   };
+  // Invalidate in-flight data when the current session ends, even if its
+  // response was authorized before logout. New logins must start clean.
+  const sessionEpoch = useRef(0);
+  const endSession = () => {
+    sessionEpoch.current++;
+    reset();
+    setBusy(false);
+    setData(null);
+  };
   const reload = async () => {
+    const epoch = sessionEpoch.current;
     setBusy(true);
     setError("");
     try {
-      setData(await api<State>("inbox"));
+      const inbox = await api<State>("inbox");
+      if (epoch === sessionEpoch.current) setData(inbox);
     } catch (e) {
-      setData(null);
+      if (epoch !== sessionEpoch.current) return;
+      endSession();
       setError(errorText(e));
     } finally {
-      setBusy(false);
+      if (epoch === sessionEpoch.current) setBusy(false);
     }
   };
   useEffect(() => {
-    const expire = () => {
-      reset();
-      setData(null);
-    };
-    window.addEventListener("expired", expire);
+    window.addEventListener("expired", endSession);
     void reload();
-    return () => window.removeEventListener("expired", expire);
+    return () => window.removeEventListener("expired", endSession);
   }, []);
   if (data === undefined)
     return <main className="login">Membuka ruang kerja…</main>;
@@ -249,11 +257,13 @@ export default function Home() {
     void reload();
   };
   const open = async (id: string) => {
+    const epoch = sessionEpoch.current;
     try {
       setError("");
-      setItem(await api<Detail>("proposals/" + id));
+      const detail = await api<Detail>("proposals/" + id);
+      if (epoch === sessionEpoch.current) setItem(detail);
     } catch (e) {
-      setError(errorText(e));
+      if (epoch === sessionEpoch.current) setError(errorText(e));
     }
   };
   const reviewer = ["DIRECTOR", "RECORDER", "CONTROL"].includes(user.role);
@@ -328,8 +338,7 @@ export default function Home() {
               onClick={async () => {
                 try {
                   await api("logout", {});
-                  reset();
-                  setData(null);
+                  endSession();
                 } catch (e) {
                   setError(errorText(e));
                 }
@@ -370,11 +379,9 @@ export default function Home() {
             </button>
           )}
         </div>
-        {verifyToken &&
-          /^[a-f0-9]{48}$/.test(verifyToken) &&
-          (reviewer || user.role === "SECRETARY") && (
-            <EvidenceCheck token={verifyToken} />
-          )}
+        {verifyToken && /^[a-f0-9]{48}$/.test(verifyToken) && (
+          <EvidenceCheck token={verifyToken} />
+        )}
         {note && <p role="status">{note}</p>}
         {error && (
           <p role="alert">
@@ -399,6 +406,27 @@ export default function Home() {
                 </button>
               ))}
             </section>
+            {["SECRETARY", "DIRECTOR"].includes(user.role) && (
+              <p className="release-summary">
+                Disetujui dan belum dirilis{" "}
+                <strong>
+                  {
+                    items.filter(
+                      (i) => i.outcome === "APPROVED" && !i.released_at,
+                    ).length
+                  }
+                </strong>
+                {user.role === "SECRETARY" && (
+                  <>
+                    {" "}
+                    · Pengingat{" "}
+                    <strong>{items.filter((i) => i.reminder).length}</strong> ·
+                    Pengiriman tertunda{" "}
+                    <strong>{items.filter((i) => i.failed).length}</strong>
+                  </>
+                )}
+              </p>
+            )}
             <section className="panel">
               <div className="tools row">
                 <div className="search">
@@ -465,7 +493,16 @@ export default function Home() {
                   </span>
                   <span className="owner">{i.owner}</span>
                   <span className="time">{date(i.created_at)}</span>
-                  <Status done={i.verified} correcting={!!i.reason} item={i} />
+                  <span className="row-status">
+                    <Status
+                      done={i.verified}
+                      correcting={!!i.reason}
+                      item={i}
+                    />
+                    {i.failed && (
+                      <small className="failure">Pengiriman tertunda</small>
+                    )}
+                  </span>
                   <ChevronRight className="go" />
                 </button>
               ))}
@@ -519,9 +556,31 @@ export default function Home() {
             )}
           </section>
         )}
+        {["PIC", "MANAGER"].includes(user.role) && (
+          <button
+            className="secondary mt-4"
+            aria-pressed={data.consent}
+            disabled={busy}
+            onClick={async () => {
+              const epoch = sessionEpoch.current;
+              setBusy(true);
+              try {
+                await api("consent", { enabled: !data.consent });
+                if (epoch === sessionEpoch.current) await reload();
+              } catch (e) {
+                if (epoch === sessionEpoch.current) setError(errorText(e));
+              } finally {
+                if (epoch === sessionEpoch.current) setBusy(false);
+              }
+            }}
+          >
+            {data.consent ? "Nonaktifkan" : "Aktifkan"} notifikasi WhatsApp
+            simulasi
+          </button>
+        )}
         <p className="hint row bottom">
           <FlaskConical />
-          Data sintetis · G3 · Hasil belum dirilis ke penerima.
+          Data sintetis · G4 · Semua pengiriman disimulasikan secara lokal.
         </p>
       </main>
       {draft && (
@@ -556,10 +615,21 @@ export default function Home() {
                       pic: item.pic,
                       manager: item.manager,
                       evidence: "",
-                      correction: {
-                        proposal: item.id,
-                        revision: item.revision,
-                      },
+                      ...(item.completed_at
+                        ? {
+                            resubmission: {
+                              proposal: item.id,
+                              revision: item.revision,
+                              next: item.revision_no + 1,
+                              note: "",
+                            },
+                          }
+                        : {
+                            correction: {
+                              proposal: item.id,
+                              revision: item.revision,
+                            },
+                          }),
                     },
                   });
                   setItem(undefined);

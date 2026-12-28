@@ -1,6 +1,6 @@
 # DAT development plan v7.3
 
-[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02E](docs/G2.md) support synthetic book assembly, verification, correction, source revisions, account lifecycle and offline scanning. G2 acceptance remains open pending D1, D2, D5 and real evidence. [G3](docs/G3.md) implements a synthetic decision cycle, local OCR, extractive assistance, protected PDF evidence and internal alerts. G3 acceptance requires business and security review. G4–G5 remain planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
+[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02E](docs/G2.md) support synthetic book assembly, verification, correction, source revisions, account lifecycle and offline scanning. G2 acceptance remains open pending D1, D2, D5 and real evidence. [G3](docs/G3.md) implements a synthetic decision cycle, local OCR, extractive assistance, protected PDF evidence and internal alerts. G3 acceptance requires business and security review. [G4](docs/G4.md) adds synthetic release and distribution. G5 remains planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
 
 The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner combines the sample allowlist with an isolated marker check or an offline ClamAV test signature. The source resolves fixed fixture references and cannot initiate network downloads.
 
@@ -154,7 +154,20 @@ The [G2 runbook](docs/G2.md) distinguishes automated simulation from pending D1,
 | Verification | Approval stamp job, random QR reference, exact byte verification, scoped revocation and manual retry | D4 retention, encryption and signing policy, recovery drills |
 | AI | Local Tesseract and extractive retrieval only, approved synthetic turnover view, abstention on external prices | D6, model commissioning, approved connectors and AT-70 |
 
-Use [the demo API](docs/g3.openapi.yaml) and [operator guide](docs/G3.md). G4 owns release, Hold, scheduler and external delivery. Do not treat the G2 CLI fixture as an actual release acknowledgment.
+Use [the demo API](docs/g3.openapi.yaml) and [operator guide](docs/G3.md). G4 owns release, Hold, scheduling and delivery. The legacy G2 ACK command was retired.
+
+### G4 synthetic release and distribution
+
+| Work order | Implemented and tested | Before pilot |
+|---|---|---|
+| 04A · FR-12, FR-23 | Versioned policies, working windows, holiday exclusions, reminder and elapsed clocks | D3 calendar and SLA |
+| 04B · FR-07, FR-10, FR-22, FR-23 | Atomic manual or automatic release, Hold, reason, stamp and access gates | D2 assignments and D4 revocation procedures |
+| 04C · FR-14, FR-20 | Signed callback, independently committed receiver, matching ACK, bounded retries and audited replay | D1 real sandbox and source lock |
+| 04D · FR-11 | Opt-in, four integrated notification modes, two manual modes and shared provider deduplication | D7 ownership and provider validation |
+| 04E · FR-09, FR-24 | Manual publication and both revision chains. Fresh references and change note | D1 and D2 upstream evidence |
+| 04F · A07, A08, A14, A23, A24 | Twelve combinations of channel, decision method and outcome plus browser downloads | User acceptance, real devices and recovery drills |
+
+Run the [G4 scenarios](docs/G4.md) with the [release API](docs/g4.openapi.yaml). Existing synthetic records migrate with automation and messaging disabled. The local receiver and provider do not perform network calls. The operator CLI simulates privileged policy changes. Real credentials, providers, telemetry and release authorization remain outside this increment.
 
 ## 7. Repository and change control
 

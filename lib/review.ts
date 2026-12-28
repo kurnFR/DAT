@@ -1,3 +1,4 @@
+import { plan } from "./policy.ts";
 import { z } from "zod";
 import { type DB, digest } from "./db.ts";
 import { type Actor, check, uuid, assignment } from "./intake.ts";
@@ -316,7 +317,7 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
         );
       }
       await db.query(
-        "INSERT INTO director_decisions(revision,actor,book_hash,method,outcome,reason,scan,scan_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+        "INSERT INTO director_decisions(revision,actor,book_hash,method,outcome,reason,scan,scan_hash,policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,(SELECT 'G4-'||version FROM revision_policies WHERE revision=$1))",
         [
           ...key,
           cmd.method,
@@ -326,6 +327,7 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
           scan ? digest(scan) : null,
         ],
       );
+      await plan(db, revision);
       await db.query(
         "INSERT INTO secretary_alerts(revision,secretary) VALUES($1,$2)",
         [revision, data.secretary],

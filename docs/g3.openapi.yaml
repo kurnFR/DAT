@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: DAT G3 synthetic review API
   version: 0.3.0
-  description: Local simulation only. Send the configured Origin on every POST. No endpoint releases a result.
+  description: Local simulation only. Send the configured Origin on every POST. Release commands are documented separately in g4.openapi.yaml.
 servers:
   - url: http://127.0.0.1:3000/api
 security:
@@ -90,7 +90,7 @@ paths:
                   valid: {type: boolean}
                   matches: {type: boolean}
                   revoked: {type: boolean}
-        '403': {description: Reviewer credentials required}
+        '403': {description: Reviewer or assigned published recipient required}
         '404': {description: Unknown or out-of-scope token}
 components:
   securitySchemes:

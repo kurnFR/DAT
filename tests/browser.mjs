@@ -207,9 +207,41 @@ try {
   await btn("Terapkan sorotan").click();
   await page.getByText("Draf tersimpan", { exact: true }).waitFor();
   await btn("Teruskan ke Direktur").click();
+  // Simulate an inbox response that was authorized before logout but arrives afterwards.
+  const delayed = Promise.withResolvers();
+  const fetched = Promise.withResolvers();
+  await page.route(
+    "**/api/inbox",
+    async (route) => {
+      const response = await route.fetch();
+      fetched.resolve();
+      await delayed.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
   await btn("Konfirmasi penerusan").click();
   await page.getByText("Buku diteruskan ke Direktur.").waitFor();
+  await fetched.promise;
   await btn("Keluar").click();
+  const account = page.getByRole("combobox", { name: "Akun" });
+  await account.waitFor();
+  const late = page.waitForResponse(
+    (response) => response.url() === origin + "/api/inbox",
+  );
+  delayed.resolve();
+  await (await late).finished();
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done(true))),
+      ),
+  );
+  assert.equal(
+    await account.isVisible(),
+    true,
+    "Late inbox must not restore a logged-out Secretary",
+  );
   await signIn("DIRECTOR-A");
   await desk();
   await btn("Paraf").click();
@@ -248,9 +280,44 @@ try {
   await label("Periksa PDF final").setInputFiles("test-results/stamped.pdf");
   await page.getByText(/Dokumen cocok/).waitFor();
   await fit();
+  await btn("Tutup").click();
+  await btn("Keluar").click();
+  await signIn("SECRETARY-A");
+  const selectCase = () =>
+    page.locator(".record").getByText(title, { exact: true }).click();
+  await selectCase();
+  await btn("Pasang Hold").click();
+  await label("Alasan tindakan (wajib)").fill("Cek final");
+  await btn("Konfirmasi Hold").click();
+  await page.getByText("Hold tercatat.").waitFor();
+  await selectCase();
+  await page.getByText(/Hold aktif/).waitFor();
+  await btn("Rilis hasil").click();
+  await btn("Batal").click();
+  await btn("Rilis hasil").click();
+  await fit();
+  await page.screenshot({ path: "test-results/release.png" });
+  await btn("Konfirmasi rilis").click();
+  await page.getByText("Hasil tersedia untuk PIC dan Manajer.").waitFor();
+  await btn("Keluar").click();
+  for (const account of ["PIC-A", "MANAGER-A"]) {
+    await signIn(account);
+    await selectCase();
+    await fit();
+    const file = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Unduh hasil persetujuan" }).click();
+    const { readFile } = await import("node:fs/promises");
+    assert.deepEqual(
+      await readFile(await (await file).path()),
+      await readFile("test-results/stamped.pdf"),
+    );
+    await page.screenshot({ path: "test-results/result.png" });
+    await btn("Tutup").click();
+    await btn("Keluar").click();
+  }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, approval and stamped PDF verification",
+    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, late inbox after logout, approval stamped PDF verification, Hold, cancellation, manual release and both recipient downloads",
   );
 } catch (e) {
   if (page)

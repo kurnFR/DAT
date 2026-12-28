@@ -7,6 +7,7 @@ const migrations = [
   "003_review_cycles",
   "004_identity",
   "005_director_review",
+  "006_distribution",
 ];
 await tx(async (db) => {
   await db.query("SELECT pg_advisory_xact_lock(20261228)");

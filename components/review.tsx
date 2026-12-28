@@ -10,6 +10,7 @@ import {
 import { Detail, date, errorText, label, api } from "../lib/client";
 
 import { Workspace, pendingLabels } from "./workspace";
+import { Distribution } from "./distribution";
 import { Sheet } from "./ui/dialog";
 export function Status({
   done,
@@ -20,10 +21,29 @@ export function Status({
   correcting?: boolean;
   item?: Detail | import("../lib/client").Item;
 }) {
+  if (item?.completed_at && item.outcome && item.outcome !== "REVOKED")
+    return (
+      <span className="pill done">
+        {item.outcome === "APPROVED"
+          ? "Disetujui"
+          : item.outcome === "REJECTED"
+            ? "Ditolak"
+            : "Perlu revisi"}{" "}
+        · Dirilis
+      </span>
+    );
+  if (item?.released_at && item.outcome !== "REVOKED")
+    return <span className="pill pending">Menunggu ACK</span>;
   if (item?.outcome || item?.forwarded)
     return (
       <span className="pill pending">
-        {item.alerted ? "Hasil baru · " : ""}
+        {item.held && item.outcome !== "REVOKED"
+          ? "Hold · "
+          : item.reminder
+            ? "Pengingat · "
+            : item.alerted
+              ? "Hasil baru · "
+              : ""}
         {item.outcome ? pendingLabels[item.outcome] : "Ditinjau Direktur"}
       </span>
     );
@@ -131,6 +151,12 @@ export function Review({
       ) : (
         <div className="stack">
           <Status done={item.verified} correcting={!!item.reason} item={item} />
+          <Distribution
+            item={item}
+            secretary={canVerify}
+            resubmit={correct}
+            finish={finish}
+          />
           {canVerify && !item.forwarded && !received && !item.reason && (
             <button
               className="secondary"
@@ -170,8 +196,9 @@ export function Review({
               {item.versions.map((v) => (
                 <div key={v.id} className="timeline">
                   <strong>
-                    Revisi {v.revision_no} · Versi {v.snapshot_no + 1} ·{" "}
-                    {v.uploader}
+                    {item.seq}
+                    {v.revision_no ? "." + v.revision_no : ""} · Revisi{" "}
+                    {v.revision_no} · Versi {v.snapshot_no + 1} · {v.uploader}
                   </strong>
                   {v.source_record && <p>Record {v.source_record}</p>}
                   <p>{v.note || v.reason}</p>

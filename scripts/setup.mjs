@@ -6,7 +6,14 @@ const extra = ["A", "B"].flatMap((team) =>
     (r) => "DAT_PASSWORD_" + r + "_" + team,
   ),
 );
-const keys = [...extra, "DAT_SIGN_INTAKE", "DAT_SIGN_ENTRA", "DAT_SIGN_SOURCE"];
+const keys = [
+  ...extra,
+  "DAT_SIGN_INTAKE",
+  "DAT_SIGN_ENTRA",
+  "DAT_SIGN_SOURCE",
+  "DAT_SIGN_CALLBACK",
+  "DAT_SIGN_ACK",
+];
 if (process.argv[2] === "--upgrade") {
   const current = readFileSync(".env.local", "utf8");
   if (!/^DAT_MODE=synthetic$/m.test(current))
