@@ -2,6 +2,8 @@ import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { digest } from "./db.ts";
 
+export const demoHtml =
+  "<h1>Program etalase toko</h1><p>Demo DAT / 12 unit</p>";
 export type Upload = { name: string; mime: string; data: Buffer; ref?: string };
 async function samples() {
   const pdf = await PDFDocument.create();

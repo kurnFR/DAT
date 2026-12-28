@@ -1,0 +1,225 @@
+import { PDFDocument } from "pdf-lib";
+import { z } from "zod";
+import { type DB, digest } from "./db.ts";
+import { demoHtml, fixtures, inspect } from "./fixtures.ts";
+import { type Actor, assignment, check, detail, uuid } from "./intake.ts";
+
+type Part = {
+  id: string;
+  ordinal: number;
+  filename: string;
+  mime: string;
+  bytes: Buffer;
+  hash: string;
+  scan: string;
+  version_ref: string | null;
+};
+type Entry = Pick<Part, "id" | "ordinal" | "hash" | "version_ref"> & {
+  first: number;
+  last: number;
+};
+type Book = { pdf: Buffer; hash: string; pages: number; manifest: Entry[] };
+
+function valid(value: unknown): asserts value {
+  check(value, 422, "Dokumen tidak lengkap atau berubah. Verifikasi diblokir.");
+}
+
+async function inputs(db: DB, revision: string, channel: string) {
+  // Serializes first opens and confirmations for the same immutable receipt.
+  const seal = (
+    await db.query(
+      "SELECT file_ids FROM book_inputs WHERE revision=$1 FOR UPDATE",
+      [revision],
+    )
+  ).rows[0];
+  const parts = (
+    await db.query<Part>(
+      "SELECT * FROM files WHERE revision=$1 ORDER BY ordinal",
+      [revision],
+    )
+  ).rows;
+  valid(seal && parts.length > 0 && parts.length === seal.file_ids.length);
+  if (channel === "SOURCE") valid(parts.length === 2);
+  for (const [i, f] of parts.entries()) {
+    valid(
+      f.id === seal.file_ids[i] &&
+        f.ordinal === i + 1 &&
+        f.scan === "CLEAN" &&
+        digest(f.bytes) === f.hash,
+    );
+    if (channel === "SOURCE") {
+      if (i === 0)
+        valid(
+          f.version_ref === "demo-9-html" &&
+            f.mime === "text/html" &&
+            f.bytes.equals(Buffer.from(demoHtml)),
+        );
+      else
+        valid(
+          f.version_ref === "demo-9-jpg" &&
+            f.mime === "image/jpeg" &&
+            f.bytes.equals((await fixtures())[1].data),
+        );
+    } else {
+      valid(
+        f.version_ref === null &&
+          (await inspect({ name: f.filename, mime: f.mime, data: f.bytes })) ===
+            "CLEAN",
+      );
+    }
+  }
+  return parts;
+}
+
+async function assemble(revision: string, parts: Part[]): Promise<Book> {
+  const doc = await PDFDocument.create();
+  doc.setTitle("DAT / Simulasi / " + revision);
+  const manifest: Entry[] = [];
+  for (const f of parts) {
+    const first = doc.getPageCount() + 1;
+    if (f.mime === "application/pdf") {
+      const source = await PDFDocument.load(f.bytes);
+      for (const page of await doc.copyPages(source, source.getPageIndices()))
+        doc.addPage(page);
+    } else if (f.mime === "text/html") {
+      // Only the exact two-line fixture passes inputs(). Never execute markup or fetch URLs.
+      const [, heading, line] = /^<h1>([^<]+)<\/h1><p>([^<]+)<\/p>$/.exec(
+        demoHtml,
+      )!;
+      const page = doc.addPage([595, 842]);
+      page.drawText(heading, { x: 50, y: 750, size: 21 });
+      page.drawText(line, { x: 50, y: 706, size: 14 });
+    } else {
+      // pdf-lib reads the whole backing buffer. Isolate the exact PostgreSQL slice.
+      const bytes = new Uint8Array(f.bytes);
+      const img =
+        f.mime === "image/jpeg"
+          ? await doc.embedJpg(bytes)
+          : await doc.embedPng(bytes);
+      const page = doc.addPage([595, 842]);
+      const { width, height } = img.scaleToFit(515, 762);
+      page.drawImage(img, {
+        x: (595 - width) / 2,
+        y: (842 - height) / 2,
+        width,
+        height,
+      });
+    }
+    const last = doc.getPageCount();
+    valid(last >= first);
+    manifest.push({
+      id: f.id,
+      ordinal: f.ordinal,
+      hash: f.hash,
+      version_ref: f.version_ref,
+      first,
+      last,
+    });
+  }
+  const pdf = Buffer.from(await doc.save());
+  return { pdf, hash: digest(pdf), pages: doc.getPageCount(), manifest };
+}
+async function resolveBook(
+  db: DB,
+  user: Actor,
+  id: string,
+  revision: string,
+  create: boolean,
+) {
+  check(user.role === "SECRETARY");
+  const p = await detail(db, user, id);
+  check(p.revision === revision, 409, "Periksa ulang revisi");
+  const parts = await inputs(db, revision, p.channel);
+  let book = (
+    await db.query<Book>(
+      "SELECT pdf,hash,pages,manifest FROM books WHERE revision=$1",
+      [revision],
+    )
+  ).rows[0];
+  if (!book) {
+    check(create, 409, "Buka buku sebelum verifikasi");
+    book = await assemble(revision, parts);
+    await db.query(
+      "INSERT INTO books(revision,format_version,pdf,hash,pages,manifest) VALUES($1,1,$2,$3,$4,$5)",
+      [
+        revision,
+        book.pdf,
+        book.hash,
+        book.pages,
+        JSON.stringify(book.manifest),
+      ],
+    );
+  }
+  valid(
+    digest(book.pdf) === book.hash && book.manifest.length === parts.length,
+  );
+  let last = 0;
+  for (const [i, f] of parts.entries()) {
+    const e = book.manifest[i];
+    valid(
+      e.id === f.id &&
+        e.ordinal === f.ordinal &&
+        e.hash === f.hash &&
+        e.version_ref === f.version_ref &&
+        e.first === last + 1 &&
+        e.last >= e.first,
+    );
+    last = e.last;
+  }
+  valid(
+    last === book.pages &&
+      (await PDFDocument.load(book.pdf)).getPageCount() === last,
+  );
+  return { book, p };
+}
+
+export async function preview(db: DB, user: Actor, id: string, input: unknown) {
+  const { revision } = z.strictObject({ revision: uuid }).parse(input);
+  const { book } = await resolveBook(db, user, id, revision, true);
+  await db.query(
+    "INSERT INTO book_access(revision,actor,book_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+    [revision, user.id, book.hash],
+  );
+  return book;
+}
+
+export async function verify(db: DB, user: Actor, id: string, input: unknown) {
+  check(user.role === "SECRETARY");
+  const { revision, bookHash } = z
+    .strictObject({
+      revision: uuid,
+      bookHash: z.string().regex(/^[a-f0-9]{64}$/),
+      confirmed: z.literal(true),
+    })
+    .parse(input);
+  const { book, p } = await resolveBook(db, user, id, revision, false);
+  await assignment(db, user, p.pic, p.manager);
+  check(book.hash === bookHash, 409, "Buku berbeda. Buka kembali buku.");
+  const args = [revision, user.id, bookHash];
+  check(
+    (
+      await db.query(
+        "SELECT 1 FROM book_access WHERE revision=$1 AND actor=$2 AND book_hash=$3",
+        args,
+      )
+    ).rowCount,
+    409,
+    "Buka buku sebelum verifikasi",
+  );
+  await db.query(
+    "INSERT INTO audit(revision,actor,role,event,book_hash) VALUES($1,$2,'SECRETARY','VERIFIED',$3) ON CONFLICT DO NOTHING",
+    args,
+  );
+  const result = await detail(db, user, id);
+  check(
+    result.history.some(
+      (h: { event: string; actor: string; book_hash: string | null }) =>
+        h.event === "VERIFIED" &&
+        h.actor === user.id &&
+        h.book_hash === bookHash,
+    ),
+    409,
+    "Revisi sudah diverifikasi. Muat ulang.",
+  );
+  return result;
+}

@@ -2,9 +2,9 @@
 
 DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang di unit asal selesai. Sekretaris memeriksa berkas, Direktur memutuskan, lalu DAT merilis hasil sesuai kebijakan. Keputusan dan rilis dicatat terpisah.
 
-**Status 28 Desember 2026** — G1 (01A–01E) tersedia untuk uji lokal dengan data sintetis. Batas G1 adalah verifikasi Sekretaris. Persetujuan Direktur, pengiriman ke sistem luar dan deployment produksi belum diaktifkan.
+**Status 28 Desember 2026** — G1 (01A–01E) dan [G2 awal (02A–02B)](docs/G2.md) tersedia untuk uji lokal dengan data sintetis. Sekretaris membuka dan memeriksa buku PDF sebelum memverifikasi revisi. G2 masih terbuka. Persetujuan Direktur, pengiriman ke sistem luar dan deployment produksi belum diaktifkan.
 
-## Menjalankan G1
+## Menjalankan demo G1 dan G2
 
 Gunakan Node.js 24.10+ seri 24 dan Docker Compose v2. Ikuti [panduan G1](docs/G1.md) untuk akun, contoh unggahan, pengujian dan pemulihan.
 
@@ -16,7 +16,7 @@ npm run migrate
 npm run dev
 ```
 
-Buka [DAT lokal](http://127.0.0.1:3000) sebagai SECRETARY-A dengan kata sandi akun dari file privat `.env.local`. Jalankan `npm run demo:source` di terminal kedua lalu pilih **Muat ulang**. Untuk unggah manual gunakan berkas contoh dalam formulir. File lain akan ditolak atau dikarantina.
+Buka [DAT lokal](http://127.0.0.1:3000) sebagai SECRETARY-A dengan kata sandi akun dari file privat `.env.local`. Jalankan `npm run demo:source` di terminal kedua lalu pilih **Muat ulang**. Untuk unggah manual gunakan berkas contoh dalam formulir. File lain akan ditolak atau dikarantina. Pilih **Buka buku PDF**, periksa lampiran dan konfirmasikan verifikasi secara terpisah.
 
 ## Dokumen acuan
 

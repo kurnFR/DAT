@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -32,6 +33,7 @@ async function call(
   );
   return {
     status: r.status,
+    headers: r.headers,
     cookie: r.headers.get("set-cookie")?.split(";")[0] ?? "",
     value: r.headers.get("content-type")?.includes("json")
       ? await r.json()
@@ -215,21 +217,72 @@ test("ordered uploads, repeat manual click, scope checks and separate verificati
       ),
     );
   }
-  const body = { confirmed: true, revision: p.revision };
+  const request = { revision: p.revision };
+  const pathBook = path + "/book";
+  assert.equal((await call(pathBook, other, request)).status, 404);
+  for (const denied of [pic, manager, colleague])
+    assert.equal((await call(pathBook, denied, request)).status, 403);
+  assert.equal(
+    (await call(pathBook, sec, { revision: randomUUID() })).status,
+    409,
+  );
+  const fake = { confirmed: true, ...request, bookHash: "0".repeat(64) };
+  assert.equal((await call(path + "/verify", sec, fake)).status, 409);
+  const copies = await Promise.all(
+    Array.from({ length: 5 }, () => call(pathBook, sec, request)),
+  );
+  const pdf = copies[0];
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get("content-type"), "application/pdf");
+  assert.match(pdf.headers.get("cache-control")!, /no-store/);
+  assert.equal(pdf.headers.get("x-book-ranges"), "[[1,1],[2,2]]");
+  assert.equal((await PDFDocument.load(pdf.value)).getPageCount(), 2);
+  const bookHash = digest(pdf.value);
+  for (const copy of copies) {
+    assert.equal(copy.headers.get("x-book-hash"), bookHash);
+    assert.equal(digest(copy.value), bookHash);
+  }
+  assert.equal((await call(path + "/verify", sec, fake)).status, 409);
+  const body = { confirmed: true, revision: p.revision, bookHash };
+  assert.equal(
+    (await call(path + "/verify", sec, { ...body, confirmed: false })).status,
+    400,
+  );
+  assert.equal((await call(path, sec)).value.verified, false);
   assert.equal((await call(path + "/verify", pic, body)).status, 403);
   assert.equal(
     (await call(path + "/verify", sec, { ...body, revision: randomUUID() }))
       .status,
     409,
   );
-  await Promise.all([
+  const confirmations = await Promise.all([
     call(path + "/verify", sec, body),
     call(path + "/verify", sec, body),
   ]);
+  assert.deepEqual(
+    confirmations.map((r) => r.status),
+    [200, 200],
+  );
   const verified = (await call(path, sec)).value;
   assert.equal(verified.verified, true);
   assert.equal(verified.history.length, 2);
   assert.equal(verified.history[1].actor, "SECRETARY-A");
+  assert.equal(verified.history[1].book_hash, bookHash);
+  const data = (
+    await pool().query("SELECT manifest FROM books WHERE revision=$1", [
+      p.revision,
+    ])
+  ).rows;
+  assert.equal(data.length, 1);
+  assert.deepEqual(
+    data[0].manifest.map((x: { hash: string }) => x.hash),
+    p.files.map((x: { hash: string }) => x.hash),
+  );
+  for (const table of ["books", "book_inputs", "book_access"])
+    await assert.rejects(
+      pool().query("DELETE FROM " + table + " WHERE revision=$1", [p.revision]),
+      /Immutable/,
+    );
 });
 test("Secretary on behalf of PIC, evidence gate, draft updates and PNG", async () => {
   const f = { ...fields(), evidence: "" };
@@ -250,6 +303,24 @@ test("Secretary on behalf of PIC, evidence gate, draft updates and PNG", async (
   const p = (await call("/proposals/" + res.value.datProposalId, sec)).value;
   assert.equal(p.uploader, "SECRETARY-A");
   assert.equal(p.pic, "PIC-A");
+  const path = "/proposals/" + res.value.datProposalId;
+  const pdf = await call(path + "/book", sec, { revision: p.revision });
+  assert.equal((await PDFDocument.load(pdf.value)).getPageCount(), 1);
+  const v = await call(path + "/verify", sec, {
+    revision: p.revision,
+    confirmed: true,
+    bookHash: digest(pdf.value),
+  });
+  assert.deepEqual(
+    v.value.history.map((h: { event: string; actor: string }) => [
+      h.event,
+      h.actor,
+    ]),
+    [
+      ["SUBMITTED", "SECRETARY-A"],
+      ["VERIFIED", "SECRETARY-A"],
+    ],
+  );
   assert.equal(p.verified, false);
 });
 test("deny wrong role, assignment and impersonation", async () => {
@@ -313,5 +384,88 @@ test("distinct user secrets and current grants apply to live sessions", async ()
     assert.equal((await call("/inbox", cookie)).status, 401);
   } finally {
     await pool().query("UPDATE users SET active=true WHERE id='PIC-B'");
+  }
+});
+
+test("synthetic HTML and JPEG produce one scoped book with ordered source references", async () => {
+  const id = randomUUID();
+  const res = await call(endpoint, "", sample(id), id, auth);
+  assert.equal(res.status, 201);
+  const path = "/proposals/" + res.value.datProposalId;
+  const revision = res.value.revisionId;
+  const pdf = await call(path + "/book", sec, { revision });
+  assert.equal(pdf.status, 200);
+  assert.equal((await PDFDocument.load(pdf.value)).getPageCount(), 2);
+  const row = (
+    await pool().query("SELECT manifest FROM books WHERE revision=$1", [
+      revision,
+    ])
+  ).rows[0];
+  assert.deepEqual(
+    row.manifest.map((x: { version_ref: string }) => x.version_ref),
+    ["demo-9-html", "demo-9-jpg"],
+  );
+  const confirmation = {
+    revision,
+    confirmed: true,
+    bookHash: digest(pdf.value),
+  };
+  // Simulate another authorized Secretary who has not retrieved this revision.
+  await pool().query("UPDATE users SET dept='A' WHERE id='SECRETARY-B'");
+  try {
+    assert.equal(
+      (await call(path + "/verify", other, confirmation)).status,
+      409,
+    );
+    assert.equal((await call(path + "/book", other, { revision })).status, 200);
+    assert.equal((await call(path + "/verify", sec, confirmation)).status, 200);
+    assert.equal(
+      (await call(path + "/verify", other, confirmation)).status,
+      409,
+    );
+  } finally {
+    await pool().query("UPDATE users SET dept='B' WHERE id='SECRETARY-B'");
+  }
+});
+
+test("corrupt bytes, missing first page or a late attachment block review without partial output", async () => {
+  for (const fault of ["corrupt", "missing", "late"]) {
+    const f = fields();
+    assert.equal((await call("/drafts", pic, await form(f))).status, 200);
+    if (fault === "corrupt")
+      await pool().query(
+        "UPDATE files SET bytes='broken' WHERE draft_id=$1 AND ordinal=1",
+        [f.id],
+      );
+    if (fault === "missing")
+      await pool().query("DELETE FROM files WHERE draft_id=$1 AND ordinal=1", [
+        f.id,
+      ]);
+    const res = await call("/submit", pic, { id: f.id, version: 1 }, f.id);
+    assert.equal(res.status, 201);
+    const revision = res.value.revisionId;
+    if (fault === "late")
+      await pool().query(
+        "INSERT INTO files(revision,ordinal,filename,mime,bytes,hash,scan) SELECT revision,3,filename,mime,bytes,hash,scan FROM files WHERE revision=$1 AND ordinal=1",
+        [revision],
+      );
+    const path = "/proposals/" + res.value.datProposalId;
+    assert.equal((await call(path + "/book", sec, { revision })).status, 422);
+    assert.equal(
+      (
+        await call(path + "/verify", sec, {
+          revision,
+          confirmed: true,
+          bookHash: "0".repeat(64),
+        })
+      ).status,
+      422,
+    );
+    assert.equal(
+      (await pool().query("SELECT 1 FROM books WHERE revision=$1", [revision]))
+        .rowCount,
+      0,
+    );
+    assert.equal((await call(path, sec)).value.verified, false);
   }
 });

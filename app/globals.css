@@ -681,3 +681,35 @@ input[type="checkbox"] {
     animation: none !important;
   }
 }
+
+.book {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.book iframe {
+  width: 100%;
+  height: min(52vh, 460px);
+  margin: 12px 0 4px;
+  border: 1px solid var(--line);
+}
+.book li {
+  margin-top: 5px;
+}
+.book summary {
+  cursor: pointer;
+  color: var(--sub);
+}
+.book code {
+  font-size: 12px;
+}
+
+.book-notice {
+  padding: 12px;
+  margin: 12px 0;
+  background: #eef7f6;
+  color: #185b56;
+  border-radius: 7px;
+}

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   FileCheck2,
@@ -32,6 +32,58 @@ export function Review({
   const [checked, setChecked] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [book, setBook] = useState<{
+    url: string;
+    hash: string;
+    pages: number;
+    ranges: [number, number][];
+  }>();
+  const [downloaded, setDownloaded] = useState(false);
+  const ready = book && (navigator.pdfViewerEnabled || downloaded);
+  useEffect(
+    () => () => {
+      if (book) URL.revokeObjectURL(book.url);
+    },
+    [book],
+  );
+  async function openBook() {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/proposals/" + item.id + "/book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ revision: item.revision }),
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        if (response.status === 401) window.dispatchEvent(new Event("expired"));
+        throw Error((await response.json()).error);
+      }
+      const bytes = await response.arrayBuffer();
+      const hash = Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+        (n) => n.toString(16).padStart(2, "0"),
+      ).join("");
+      if (hash !== response.headers.get("X-Book-Hash"))
+        throw Error("Buku tidak utuh. Buka kembali.");
+      const ranges = JSON.parse(response.headers.get("X-Book-Ranges")!);
+      if (ranges.length !== item.files.length)
+        throw Error("Urutan berkas berubah. Muat ulang.");
+      setBook({
+        url: URL.createObjectURL(
+          new Blob([bytes], { type: "application/pdf" }),
+        ),
+        hash,
+        ranges,
+        pages: Number(response.headers.get("X-Book-Pages")),
+      });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Sheet
       title={item.title}
@@ -75,6 +127,57 @@ export function Review({
             </a>
           ))}
         </div>
+        {canVerify && (
+          <section className="book">
+            <h3>Buku proposal</h3>
+            {!book ? (
+              <>
+                <p>
+                  Periksa seluruh halaman dan lampiran sebelum mengonfirmasi.
+                </p>
+                <button className="file" disabled={busy} onClick={openBook}>
+                  <FileText />
+                  {busy ? "Menyiapkan buku…" : "Buka buku PDF"}
+                </button>
+              </>
+            ) : (
+              <>
+                <p>
+                  {book.pages} halaman · Revisi {item.revision_no}
+                </p>
+                <ol>
+                  {book.ranges.map(([first, last], i) => (
+                    <li key={item.files[i].id}>
+                      Hal. {first === last ? first : first + "–" + last} ·{" "}
+                      {item.files[i].filename}
+                    </li>
+                  ))}
+                </ol>
+                {navigator.pdfViewerEnabled ? (
+                  <iframe src={book.url} title="Pratinjau buku proposal" />
+                ) : (
+                  <p className="book-notice">
+                    Pratinjau tidak tersedia di browser ini. Unduh dan periksa
+                    buku PDF sebelum mengonfirmasi.
+                  </p>
+                )}
+                <a
+                  href={book.url}
+                  onClick={() => setDownloaded(true)}
+                  download={label(item) + "-r" + item.revision_no + ".pdf"}
+                >
+                  <Download />
+                  Unduh buku PDF
+                </a>
+                <details>
+                  <summary>SHA-256 buku</summary>
+                  <code>{book.hash}</code>
+                </details>
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </section>
+        )}
         <div>
           <h3>Riwayat</h3>
           {item.history.map((h) => (
@@ -85,6 +188,10 @@ export function Review({
               </strong>
               <p>
                 {h.actor} · {date(h.happened_at)}
+                {h.event === "VERIFIED" &&
+                  (h.book_hash
+                    ? " · PDF " + h.book_hash.slice(0, 12)
+                    : " · G1 tanpa buku")}
               </p>
             </div>
           ))}
@@ -94,22 +201,24 @@ export function Review({
             <label className="row">
               <input
                 type="checkbox"
+                disabled={!ready || busy}
                 checked={checked}
                 onChange={(e) => setChecked(e.target.checked)}
               />
               Saya sudah memeriksa PIC, Manajer, bukti persetujuan, kelengkapan
-              dan urutan dokumen.
+              dan urutan halaman buku PDF.
             </label>
-            {error && <p role="alert">{error}</p>}
             <button
               className="primary"
-              disabled={!checked || busy}
+              disabled={!ready || !checked || busy}
               onClick={async () => {
+                if (!ready || !book) return;
                 setBusy(true);
                 try {
                   await api("proposals/" + item.id + "/verify", {
                     revision: item.revision,
                     confirmed: true,
+                    bookHash: book.hash,
                   });
                   finish("Verifikasi Sekretaris tercatat.");
                 } catch (e) {

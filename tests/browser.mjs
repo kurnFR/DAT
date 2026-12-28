@@ -41,6 +41,24 @@ try {
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
   const btn = (name) => page.getByRole("button", { name, exact: true });
+  async function reviewBook(file) {
+    const check = page.getByRole("checkbox");
+    assert.equal(await check.isDisabled(), true);
+    await btn("Buka buku PDF").click();
+    if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
+      await page.getByTitle("Pratinjau buku proposal").waitFor();
+    } else {
+      await page.getByText(/Pratinjau tidak tersedia/).waitFor();
+      assert.equal(await check.isDisabled(), true);
+    }
+    await fit();
+    const saved = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Unduh buku PDF" }).click();
+    const pdf = await saved;
+    assert.match(pdf.suggestedFilename(), /-r0.pdf$/);
+    await pdf.saveAs("test-results/" + file + ".pdf");
+    await check.check();
+  }
   const label = (name) => page.getByLabel(name, { exact: true });
   const signIn = async (id) => {
     await page.getByRole("combobox", { name: "Akun" }).selectOption(id);
@@ -108,7 +126,8 @@ try {
   const download = page.waitForEvent("download");
   await link.click();
   assert.equal((await download).suggestedFilename(), "proposal.pdf");
-  await page.getByRole("checkbox").check();
+  await reviewBook("desktop");
+  await page.getByText("Hal. 1 · proposal.pdf").waitFor();
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
   await page.locator(".record .done").first().waitFor();
@@ -138,12 +157,13 @@ try {
   await page.getByText("Simulasi lapangan " + run).click();
   await page.getByText("Dikirim oleh Reza Putra").waitFor();
   await page.getByText("Citra Dewi", { exact: true }).first().waitFor();
-  await page.getByRole("checkbox").check();
+  await reviewBook("mobile");
+  await page.locator(".book").screenshot({ path: "test-results/book.png" });
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: source retry, draft, file order, manual submission, department scope, download, verification and responsive views",
+    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification and responsive views",
   );
 } catch (e) {
   if (page)

@@ -14,8 +14,8 @@ import {
   submitSource,
   submitDraft,
   saveDraft,
-  verify,
 } from "./intake.ts";
+import { preview, verify } from "./book.ts";
 
 const users =
   "SELECT u.id,u.name,u.dept,u.role,d.name AS department FROM users u JOIN departments d ON u.dept=d.id ";
@@ -227,7 +227,7 @@ export async function handle(req: Request) {
         return json(result, result.replay ? 200 : 201);
       }
       const match = path.match(
-        /^\/api\/(proposals|files)\/([^/]+)(\/verify)?$/,
+        /^\/api\/(proposals|files)\/([^/]+)(\/(?:verify|book))?$/,
       );
       if (match) {
         const [, kind, id, action] = match;
@@ -235,7 +235,22 @@ export async function handle(req: Request) {
           return kind === "files"
             ? binary(await download(db, user, id))
             : json(await detail(db, user, id));
-        if (post && action && kind === "proposals")
+        if (post && action === "/book" && kind === "proposals") {
+          const book = await preview(db, user, id, JSON.parse(raw!.toString()));
+          return new Response(new Uint8Array(book.pdf), {
+            headers: {
+              ...headers,
+              "Content-Type": "application/pdf",
+              "Content-Disposition": "inline",
+              "X-Book-Hash": book.hash,
+              "X-Book-Pages": String(book.pages),
+              "X-Book-Ranges": JSON.stringify(
+                book.manifest.map((e) => [e.first, e.last]),
+              ),
+            },
+          });
+        }
+        if (post && action === "/verify" && kind === "proposals")
           return json(await verify(db, user, id, JSON.parse(raw!.toString())));
       }
       throw new Problem(404, "Tidak ditemukan");

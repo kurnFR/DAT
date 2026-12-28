@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type DB, digest } from "./db.ts";
-import { type Upload, fixtures, inspect } from "./fixtures.ts";
+import { type Upload, fixtures, inspect, demoHtml } from "./fixtures.ts";
 export type Actor = {
   id: string;
   name: string;
@@ -92,7 +92,12 @@ export async function directory(db: DB, user: Actor) {
     )
   ).rows;
 }
-async function assignment(db: DB, user: Actor, pic: string, manager: string) {
+export async function assignment(
+  db: DB,
+  user: Actor,
+  pic: string,
+  manager: string,
+) {
   check(
     user.role === "SECRETARY" ||
       user.role === "SOURCE" ||
@@ -341,9 +346,7 @@ export function submitSource(db: DB, user: Actor, key: string, input: unknown) {
         name: "utama.html",
         mime: "text/html",
         ref: body.documents[0].versionRef,
-        data: Buffer.from(
-          "<h1>Program etalase toko</h1><p>Demo DAT / 12 unit</p>",
-        ),
+        data: Buffer.from(demoHtml),
       },
       { ...(await fixtures())[1], ref: body.documents[1].versionRef },
     ],
@@ -368,7 +371,7 @@ export async function detail(db: DB, user: Actor, id: string) {
   const ref = [p.revision];
   const history = (
     await db.query(
-      "SELECT a.event,a.role,a.actor,u.name,a.happened_at FROM audit a JOIN users u ON u.id=a.actor WHERE a.revision=$1 ORDER BY a.id",
+      "SELECT a.event,a.book_hash,a.role,a.actor,u.name,a.happened_at FROM audit a JOIN users u ON u.id=a.actor WHERE a.revision=$1 ORDER BY a.id",
       ref,
     )
   ).rows;
@@ -389,24 +392,4 @@ export async function download(db: DB, user: Actor, id: string) {
   ).rows[0];
   check(file, 404, "Berkas tidak ditemukan");
   return file;
-}
-export async function verify(db: DB, user: Actor, id: string, input: unknown) {
-  check(user.role === "SECRETARY");
-  const body = z
-    .strictObject({ revision: uuid, confirmed: z.literal(true) })
-    .parse(input);
-  const p = await detail(db, user, id);
-  check(
-    p.revision === body.revision &&
-      p.files.length &&
-      p.files.every((f: { scan: string }) => f.scan === "CLEAN"),
-    409,
-    "Periksa ulang revisi",
-  );
-  await assignment(db, user, p.pic, p.manager);
-  await db.query(
-    "INSERT INTO audit(revision,actor,role,event) VALUES($1,$2,$3,'VERIFIED') ON CONFLICT DO NOTHING",
-    [p.revision, user.id, user.role],
-  );
-  return detail(db, user, id);
 }
