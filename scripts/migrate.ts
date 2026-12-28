@@ -1,7 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { demoPassword, digest, passwordHash, pool, tx } from "../lib/db.ts";
-const migrations = ["001_intake", "002_books"];
+const migrations = [
+  "001_intake",
+  "002_books",
+  "003_review_cycles",
+  "004_identity",
+];
 await tx(async (db) => {
   await db.query("SELECT pg_advisory_xact_lock(20261228)");
   await db.query(

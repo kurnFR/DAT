@@ -1,3 +1,4 @@
+import { signedHeaders } from "../lib/signatures.ts";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -81,7 +82,10 @@ try {
   for (const expected of [201, 200]) {
     const r = await context.request.post("/api/v1/integrations/proposals", {
       data: sourceBody,
-      headers: { Authorization: "Bearer " + token, "Idempotency-Key": run },
+      headers: {
+        Authorization: "Bearer " + token,
+        ...signedHeaders(run, JSON.stringify(sourceBody)),
+      },
     });
     assert.equal(r.status(), expected, await r.text());
   }
@@ -159,6 +163,25 @@ try {
   await page.getByText("Citra Dewi", { exact: true }).first().waitFor();
   await reviewBook("mobile");
   await page.locator(".book").screenshot({ path: "test-results/book.png" });
+  await btn("Verifikasi proposal").click();
+  await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
+  await page.getByText("Simulasi lapangan " + run).click();
+  await page.getByText("Minta koreksi berkas").click();
+  await label("Alasan koreksi").fill("Tambahkan lampiran baru");
+  await btn("Kirim permintaan koreksi").click();
+  await page
+    .getByText("Koreksi diminta. Verifikasi baru diperlukan.")
+    .waitFor();
+  await page.getByText("Simulasi lapangan " + run).click();
+  await btn("Unggah koreksi").click();
+  await label("Referensi persetujuan awal").fill("E3 dan E4");
+  await page.locator("input[type=file]").setInputFiles(files);
+  await btn("Kirim proposal").click();
+  await page.getByText("Proposal berhasil dikirim ke kotak masuk.").waitFor();
+  await page.getByText("Simulasi lapangan " + run).click();
+  await page.getByText(/Revisi 0 · Versi 2/).waitFor();
+  await fit();
+  await reviewBook("corrected");
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
   assert.deepEqual(errors, []);

@@ -1,6 +1,22 @@
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const secret = () => randomBytes(24).toString("hex");
+const keys = ["DAT_SIGN_INTAKE", "DAT_SIGN_ENTRA", "DAT_SIGN_SOURCE"];
+if (process.argv[2] === "--upgrade") {
+  const current = readFileSync(".env.local", "utf8");
+  if (!/^DAT_MODE=synthetic$/m.test(current))
+    throw Error("Expected synthetic mode");
+  const missing = keys.filter(
+    (k) => !current.split("\n").some((line) => line.startsWith(k + "=")),
+  );
+  if (missing.length)
+    appendFileSync(
+      ".env.local",
+      "\n" + missing.map((k) => k + "=" + secret()).join("\n") + "\n",
+    );
+  console.log("Checked synthetic signing keys");
+  process.exit(0);
+}
 const password = secret();
 writeFileSync(
   ".env.local",
@@ -14,6 +30,7 @@ writeFileSync(
         (role) => "DAT_PASSWORD_" + role + "_" + team + "=" + secret(),
       ),
     ),
+    ...keys.map((k) => k + "=" + secret()),
     "DAT_SOURCE_TOKEN=" + secret(),
     "",
   ].join("\n"),

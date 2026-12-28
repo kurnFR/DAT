@@ -14,6 +14,7 @@
     "migrate": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/migrate.ts",
     "test": "node --env-file-if-exists=.env.local --experimental-strip-types --test tests/*.test.ts",
     "test:e2e": "node --env-file-if-exists=.env.local tests/browser.mjs",
+    "demo:operator": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/operator.ts",
     "demo:source": "node --env-file-if-exists=.env.local scripts/source.mjs"
   },
   "dependencies": {

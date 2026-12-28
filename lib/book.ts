@@ -1,8 +1,17 @@
 import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 import { type DB, digest } from "./db.ts";
-import { demoHtml, fixtures, inspect } from "./fixtures.ts";
-import { type Actor, assignment, check, detail, uuid } from "./intake.ts";
+import { inspect } from "./fixtures.ts";
+import { registeredFiles } from "./source-fixture.ts";
+import { scan } from "./scanner.ts";
+import {
+  type Actor,
+  current,
+  assignment,
+  check,
+  detail,
+  uuid,
+} from "./intake.ts";
 
 type Part = {
   id: string;
@@ -24,7 +33,7 @@ function valid(value: unknown): asserts value {
   check(value, 422, "Dokumen tidak lengkap atau berubah. Verifikasi diblokir.");
 }
 
-async function inputs(db: DB, revision: string, channel: string) {
+async function inputs(db: DB, revision: string, channel: string, n: number) {
   // Serializes first opens and confirmations for the same immutable receipt.
   const seal = (
     await db.query(
@@ -48,18 +57,13 @@ async function inputs(db: DB, revision: string, channel: string) {
         digest(f.bytes) === f.hash,
     );
     if (channel === "SOURCE") {
-      if (i === 0)
-        valid(
-          f.version_ref === "demo-9-html" &&
-            f.mime === "text/html" &&
-            f.bytes.equals(Buffer.from(demoHtml)),
-        );
-      else
-        valid(
-          f.version_ref === "demo-9-jpg" &&
-            f.mime === "image/jpeg" &&
-            f.bytes.equals((await fixtures())[1].data),
-        );
+      const expected = (await registeredFiles(n))[i];
+      valid(
+        f.version_ref === expected.ref &&
+          f.mime === expected.mime &&
+          f.bytes.equals(expected.data) &&
+          (await scan(f.bytes)),
+      );
     } else {
       valid(
         f.version_ref === null &&
@@ -84,7 +88,7 @@ async function assemble(revision: string, parts: Part[]): Promise<Book> {
     } else if (f.mime === "text/html") {
       // Only the exact two-line fixture passes inputs(). Never execute markup or fetch URLs.
       const [, heading, line] = /^<h1>([^<]+)<\/h1><p>([^<]+)<\/p>$/.exec(
-        demoHtml,
+        f.bytes.toString(),
       )!;
       const page = doc.addPage([595, 842]);
       page.drawText(heading, { x: 50, y: 750, size: 21 });
@@ -127,9 +131,11 @@ async function resolveBook(
   create: boolean,
 ) {
   check(user.role === "SECRETARY");
+  const head = await current(db, user, id, revision);
+  check(!head.reason, 409, "Menunggu koreksi dokumen");
   const p = await detail(db, user, id);
   check(p.revision === revision, 409, "Periksa ulang revisi");
-  const parts = await inputs(db, revision, p.channel);
+  const parts = await inputs(db, revision, p.channel, p.revision_no);
   let book = (
     await db.query<Book>(
       "SELECT pdf,hash,pages,manifest FROM books WHERE revision=$1",
