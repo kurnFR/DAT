@@ -20,9 +20,9 @@ Buka [DAT lokal](http://127.0.0.1:3000) sebagai SECRETARY-A dengan kata sandi ak
 
 ## Dokumen acuan
 
-- [PRD utama](DAT_MASTER_PRD.md) menetapkan ruang lingkup dan kriteria penerimaan. Gunakan bagian 1–4. Bagian 5 dan dokumen Word v6.2 merupakan arsip.
+- [PRD utama](DAT_MASTER_PRD.md) menetapkan ruang lingkup dan kriteria penerimaan. Versi 7.3 menyatukan alur kerja, tiga diagram, tata kelola proyek dan matriks penerimaan. [Arsip v6.2](docs/archive/PRD-v6.2.md) hanya untuk riwayat.
 - [Versi Word](DAT_MASTER_PRD.docx) memuat bagian aktif yang sama untuk rapat dan persetujuan pemangku kepentingan.
-- [Rencana pengembangan](DAT_MASTER_DEVELOPMENT.md) merinci pekerjaan pertama, perubahan status, kontrak integrasi usulan, skenario uji dan keputusan yang masih terbuka.
+- [Rencana pengembangan](DAT_MASTER_DEVELOPMENT.md) merinci batas G1, urutan pekerjaan G2 dan usulan kontrak integrasi.
 
 ## Dua jalur pilot yang dituju
 

@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: python3 scripts/check_prd.py
       - run: npm ci
       - run: npm run setup:demo
       - run: docker compose --env-file .env.local up -d --wait
