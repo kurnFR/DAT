@@ -1,3 +1,5 @@
+import { allowed, principal, report, live } from "./reporting.ts";
+import { preferences } from "./appearance.ts";
 import { releaseCommand, resultFile, optedIn } from "./release.ts";
 import { review } from "./review.ts";
 import { stamp, validateArtifact } from "./evidence.ts";
@@ -17,7 +19,6 @@ import { allSamples } from "./fixtures.ts";
 import {
   check,
   Problem,
-  type Actor,
   inbox,
   directory,
   drafts,
@@ -225,6 +226,7 @@ export async function handle(req: Request) {
       ?.match(/(?:^|;\s*)dat_session=([a-f0-9]{64})(?:;|$)/)?.[1];
     check(token, 401, "Silakan masuk kembali");
     const sid = digest(token);
+    if (!post && path === "/api/dashboard/stream") return await live(req, sid);
     // Bound the upload before opening the write transaction.
     const isDraft = post && path === "/api/drafts";
     if (isDraft)
@@ -249,14 +251,28 @@ export async function handle(req: Request) {
           )
         : null;
     const result = await tx(async (db) => {
-      const user: Actor = (
-        await db.query(
-          users +
-            "JOIN sessions s ON s.actor=u.id WHERE s.digest=$1 AND s.expires_at>now() AND u.active AND u.role<>'SOURCE' AND (NOT u.require_mfa OR s.mfa_verified) FOR SHARE OF u",
-          [sid],
-        )
-      ).rows[0];
-      check(user, 401, "Sesi berakhir");
+      const user = await principal(db, sid);
+      if (path === "/api/preferences")
+        return json(
+          await preferences(
+            db,
+            user,
+            post ? JSON.parse(raw!.toString()) : undefined,
+          ),
+        );
+      if (!post && path === "/api/dashboard")
+        return json(await report(db, user, url, false));
+      if (post && path === "/api/dashboard/export") {
+        z.strictObject({ confirmed: z.literal(true) }).parse(
+          JSON.parse(raw!.toString()),
+        );
+        return Response.json(await report(db, user, url, true), {
+          headers: {
+            ...headers,
+            "Content-Disposition": 'attachment; filename="DAT-report.json"',
+          },
+        });
+      }
       const release =
         post && path.match(/^\/api\/proposals\/([^/]+)\/release$/);
       if (release)
@@ -326,6 +342,8 @@ export async function handle(req: Request) {
       if (!post && path === "/api/inbox")
         return json({
           user,
+          preferences: await preferences(db, user),
+          reporting: await allowed(db, user),
           consent: await optedIn(db, user.id),
           items: await inbox(db, user),
           drafts: await drafts(db, user),

@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./dashboard.css";
 export const metadata = {
   title: "DAT · Kotak masuk proposal",
   description: "Ruang verifikasi proposal sintetis",

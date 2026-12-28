@@ -1,6 +1,6 @@
 # DAT development plan v7.3
 
-[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02E](docs/G2.md) support synthetic book assembly, verification, correction, source revisions, account lifecycle and offline scanning. G2 acceptance remains open pending D1, D2, D5 and real evidence. [G3](docs/G3.md) implements a synthetic decision cycle, local OCR, extractive assistance, protected PDF evidence and internal alerts. G3 acceptance requires business and security review. [G4](docs/G4.md) adds synthetic release and distribution. G5 remains planned. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
+[Master PRD v7.3](DAT_MASTER_PRD.md) governs the pilot. On 28 December 2026, **G1 (01A–01E) is implemented for local synthetic testing**. [G2 02A–02E](docs/G2.md) support synthetic book assembly, verification, correction, source revisions, account lifecycle and offline scanning. G2 acceptance remains open pending D1, D2, D5 and real evidence. [G3](docs/G3.md) implements a synthetic decision cycle, local OCR, extractive assistance, protected PDF evidence and internal alerts. G3 acceptance requires business and security review. [G4](docs/G4.md) adds synthetic release and distribution. [G5](docs/G5.md) adds scoped reporting, live monitoring, saved themes and isolated synthetic drills. Production acceptance remains open. See [G1 setup, tests and recovery](docs/G1.md) for the runnable scope. Local evidence covers Node 24, PostgreSQL 16, the production-mode Next.js build and Chromium. CI independently checks the Compose setup.
 
 The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner combines the sample allowlist with an isolated marker check or an offline ClamAV test signature. The source resolves fixed fixture references and cannot initiate network downloads.
 
@@ -133,7 +133,7 @@ Use the [single acceptance matrix](DAT_MASTER_PRD.md#7-acceptance-matrix) for FR
 | G1 setup and recovery | [Runbook](docs/G1.md) and [CI](.github/workflows/g1.yml). No enterprise or recovery certification |
 | G2–G5 | Collect evidence for each work package before marking its gate passed. No real identity, AV or upstream integration is inferred from a simulation |
 
-## 6. G2 work breakdown
+## 6. G2–G5 work breakdown
 
 | Package | Dependency | Deliverable and proof |
 |---|---|---|
@@ -168,6 +168,19 @@ Use [the demo API](docs/g3.openapi.yaml) and [operator guide](docs/G3.md). G4 ow
 | 04F · A07, A08, A14, A23, A24 | Twelve combinations of channel, decision method and outcome plus browser downloads | User acceptance, real devices and recovery drills |
 
 Run the [G4 scenarios](docs/G4.md) with the [release API](docs/g4.openapi.yaml). Existing synthetic records migrate with automation and messaging disabled. The local receiver and provider do not perform network calls. The operator CLI simulates privileged policy changes. Real credentials, providers, telemetry and release authorization remain outside this increment.
+
+### G5 · Synthetic readiness
+
+| Work order | Implemented and reproducible evidence | Still required for acceptance |
+|---|---|---|
+| 05A · A13 | WIB cohorts, distinct counts, comparison periods, cycle durations, SLA and Hold overlap | D3 sign-off on time basis and exclusions |
+| 05B · A05, A21 | Scoped aggregates, grouped monitoring, export audit and suppression until publication | Real role matrix and independent access review |
+| 05C · A05, A17 | SSE catch-up and revocation, browser refresh and fallback | Sustained load and proxy disconnects |
+| 05D · A18 | Six themes, accessibility preferences, keyboard checks and department locks | Physical devices, assistive technology and contrast audit |
+| 05E · A16, A25 | Concurrent report test and offline OCR benchmark alongside G3 safeguards | Representative labels, GPU, timed human review, approved data sources and AT-58–75 sign-off |
+| 05F · A26 | Restore into a separate database, check file digests, pending work and unacknowledged callbacks | Independent backup, WAL recovery, real RPO/RTO, UAT and signed rehearsal |
+
+Use the [G5 runbook](docs/G5.md) and [reporting API](docs/g5.openapi.yaml). The synthetic build cannot authorize pilot access or production deployment.
 
 ## 7. Repository and change control
 

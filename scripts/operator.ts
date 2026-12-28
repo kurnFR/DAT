@@ -1,3 +1,4 @@
+import { adminReport } from "../lib/appearance.ts";
 import { z } from "zod";
 import { pool, tx } from "../lib/db.ts";
 import { policy } from "../lib/policy.ts";
@@ -9,6 +10,9 @@ try {
   const input = JSON.parse(process.argv[2] ?? "{}");
   const result = await tx(async (db) => {
     switch (input.action) {
+      case "REPORT_ACCESS":
+      case "APPEARANCE_LOCKS":
+        return adminReport(db, input);
       case "RELEASE_POLICY":
       case "RELEASE_POLICIES":
         return policy(db, input);

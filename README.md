@@ -2,9 +2,9 @@
 
 DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang di unit asal selesai. Sekretaris memeriksa berkas, Direktur memutuskan, lalu DAT merilis hasil sesuai kebijakan. Keputusan dan rilis dicatat terpisah.
 
-**Status 28 Desember 2026** — [G1](docs/G1.md), [G2](docs/G2.md), [G3](docs/G3.md) dan [G4](docs/G4.md) tersedia untuk simulasi lokal. Sekretaris memeriksa buku dan meneruskan hasil tinjauan. Direktur pribadi atau operator kertas yang berwenang mencatat satu keputusan. Sekretaris merilis hasil atau menunggu jadwal otomatis untuk persetujuan yang memenuhi syarat. Integrasi nyata, penerimaan pengguna dan deployment produksi masih terbuka.
+**Status 28 Desember 2026** — [G1](docs/G1.md), [G2](docs/G2.md), [G3](docs/G3.md), [G4](docs/G4.md) dan [G5](docs/G5.md) tersedia untuk simulasi lokal. Sekretaris memeriksa buku dan meneruskan hasil tinjauan. Direktur pribadi atau operator kertas yang berwenang mencatat satu keputusan. Sekretaris merilis hasil atau menunggu jadwal otomatis untuk persetujuan yang memenuhi syarat. Integrasi nyata, penerimaan pengguna dan deployment produksi masih terbuka.
 
-## Menjalankan demo G1–G4
+## Menjalankan demo G1–G5
 
 Pasang Poppler dan Tesseract sesuai [panduan G3](docs/G3.md) untuk tampilan halaman dan OCR. Gunakan Node.js 24.10+ seri 24 dan Docker Compose v2. Ikuti [panduan G1](docs/G1.md) untuk akun, contoh unggahan, pengujian dan pemulihan.
 
@@ -22,11 +22,14 @@ Buka [DAT lokal](http://127.0.0.1:3000) sebagai SECRETARY-A dengan kata sandi ak
 
 Jalankan `npm run demo:distribute -- --watch` di terminal terpisah untuk pengingat, rilis otomatis dan pengiriman simulasi. Untuk satu siklus gunakan `npm run demo:distribute`. Tanpa pekerja ini, callback menunggu dan hasil terintegrasi tetap tersembunyi bagi penerima.
 
+Buka **Dashboard** untuk KPI bulanan WIB, tren, SLA dan riwayat revisi. Untuk tampilan pengamat gunakan LEAD-A atau AUDITOR-A dengan MFA simulasi. [Panduan G5](docs/G5.md) menjelaskan cakupan tiap akun, ekspor, pemulihan, uji beban dan syarat penerimaan yang masih terbuka.
+
 ## Dokumen acuan
 
 - [PRD utama](DAT_MASTER_PRD.md) menetapkan ruang lingkup dan kriteria penerimaan. Versi 7.3 menyatukan alur kerja, tiga diagram, tata kelola proyek dan matriks penerimaan. [Arsip v6.2](docs/archive/PRD-v6.2.md) hanya untuk riwayat.
 - [Versi Word](DAT_MASTER_PRD.docx) memuat bagian aktif yang sama untuk rapat dan persetujuan pemangku kepentingan.
 - [Rencana pengembangan](DAT_MASTER_DEVELOPMENT.md) merinci tahapan dan batas implementasi.
+- [Panduan G5](docs/G5.md) dan [OpenAPI G5](docs/g5.openapi.yaml) mencakup analitik, monitoring langsung, akses laporan dan preferensi.
 - [Panduan G4](docs/G4.md) dan [OpenAPI G4](docs/g4.openapi.yaml) menjelaskan kebijakan rilis, Hold, distribusi, ACK, notifikasi dan pengajuan ulang.
 - [Panduan G3](docs/G3.md) dan [OpenAPI G3](docs/g3.openapi.yaml) mencakup OCR lokal, keputusan, bukti PDF, QR dan pencabutan.
 - [Kontrak OpenAPI G2](docs/g2.openapi.yaml) dan [panduan operator simulasi](docs/G2.md) menjelaskan cara menguji revisi, akses akun dan pemindaian.

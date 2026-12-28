@@ -13,6 +13,8 @@ export type Actor = {
     | "SOURCE"
     | "DIRECTOR"
     | "RECORDER"
+    | "LEAD"
+    | "AUDITOR"
     | "CONTROL";
   dept: string;
   department: string;
@@ -207,6 +209,11 @@ export async function saveDraft(
     for (const [i, file] of uploads.entries())
       await addFile(db, "draft_id", id, i, file, scans[i]);
   }
+  if (uploads.length || version === 0)
+    await db.query(
+      "UPDATE drafts SET fingerprint=draft_fingerprint(id) WHERE id=$1",
+      [id],
+    );
   return {
     id,
     version: result.rows[0].version,
@@ -378,12 +385,23 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
       "Draf sudah dikirim atau berubah",
     );
     const files = (
-      await db.query("SELECT scan FROM files WHERE draft_id=$1", [body.id])
+      await db.query(
+        "SELECT scan,ordinal,hash=encode(sha256(bytes),'hex') intact FROM files WHERE draft_id=$1 ORDER BY ordinal FOR UPDATE",
+        [body.id],
+      )
     ).rows;
     check(
       d.fields.evidence &&
         files.length &&
-        files.every((f) => f.scan === "CLEAN"),
+        files.every(
+          (f, i) => f.scan === "CLEAN" && f.intact && f.ordinal === i + 1,
+        ) &&
+        (
+          await db.query(
+            "SELECT FROM drafts WHERE id=$1 AND fingerprint=draft_fingerprint(id)",
+            [body.id],
+          )
+        ).rowCount,
       422,
       "Lengkapi bukti dan gunakan berkas contoh yang lolos pemeriksaan",
     );
