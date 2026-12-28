@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, Fragment } from "react";
+import { useEffect, useRef, useState, Fragment } from "react";
 import {
   Activity,
   ArrowDownUp,
@@ -539,9 +539,15 @@ export function Dashboard({
     connection,
     error: network,
   } = useReport(params.toString(), refresh + count);
+  const exporting = useRef<AbortController | null>(null);
+  useEffect(() => () => exporting.current?.abort(), []);
   async function download() {
+    if (exporting.current) return;
+    const controller = new AbortController();
+    exporting.current = controller;
     try {
       const r = await fetch("/api/dashboard/export?" + params, {
+        signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirmed: true }),
@@ -552,12 +558,16 @@ export function Dashboard({
       }
       if (!r.ok) throw Error("Ekspor tidak tersedia");
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(await r.blob());
+      const file = await r.blob();
+      if (controller.signal.aborted) return;
+      a.href = URL.createObjectURL(file);
       a.download = "DAT-" + month + ".json";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     } catch (e) {
-      fail(errorText(e));
+      if (!controller.signal.aborted) fail(errorText(e));
+    } finally {
+      exporting.current = null;
     }
   }
   return (

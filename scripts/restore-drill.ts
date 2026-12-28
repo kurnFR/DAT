@@ -1,3 +1,4 @@
+import { auditWorkflow } from "../lib/workflow-audit.ts";
 import { spawn } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { strict as assert } from "node:assert";
@@ -85,23 +86,18 @@ async function manifest(client: pg.Client) {
     counts[tablename] = rows[0].n;
     hashes[tablename] = rows[0].digest;
   }
-  const check = (
-    await client.query(`SELECT
- (SELECT count(*) FROM files WHERE hash<>encode(sha256(bytes),'hex'))+
- (SELECT count(*) FROM book_inputs i WHERE file_ids IS DISTINCT FROM ARRAY(SELECT id FROM files WHERE revision=i.revision ORDER BY ordinal))+
- (SELECT count(*) FROM drafts d WHERE NOT submitted AND fingerprint IS DISTINCT FROM draft_fingerprint(d.id))+
- (SELECT count(*) FROM books WHERE hash<>encode(sha256(pdf),'hex'))+
- (SELECT count(*) FROM approval_artifacts WHERE hash<>encode(sha256(pdf),'hex'))+
- (SELECT count(*) FROM director_decisions WHERE scan IS NOT NULL AND scan_hash IS DISTINCT FROM encode(sha256(scan),'hex')) bad,
- (SELECT count(*) FROM delivery_status WHERE state NOT IN ('DELIVERED','SUPPRESSED')) pending,
- (SELECT count(*) FROM callbacks c WHERE NOT EXISTS(SELECT FROM callback_acks a WHERE a.event_id=c.event_id)) unacknowledged`)
-  ).rows[0];
-  assert.equal(Number(check.bad), 0, "Evidence mismatch");
+  const workflow = await auditWorkflow(client);
+  assert.deepEqual(
+    workflow.failures,
+    {},
+    "Workflow or evidence mismatch: " + JSON.stringify(workflow.failures),
+  );
   return {
     counts,
     hashes,
-    pending: Number(check.pending),
-    unacknowledged: Number(check.unacknowledged),
+    workflow,
+    pending: workflow.counts.pending,
+    unacknowledged: workflow.counts.unacknowledged,
   };
 }
 let created = false,
@@ -174,6 +170,7 @@ try {
   console.log(
     JSON.stringify({
       drill: "synthetic",
+      workflowConsistent: actual.workflow.consistent,
       tables: Object.keys(actual.counts).length,
       books: actual.counts.books,
       artifacts: actual.counts.approval_artifacts,

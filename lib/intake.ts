@@ -408,6 +408,7 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
     const next = d.fields.resubmission;
     check(!next || !d.fields.correction, 400, "Pilih koreksi atau revisi");
     const target = next ?? d.fields.correction;
+    let revisionNote = next?.note;
     let revisionNo = 0;
     let snapshotNo = 0;
     if (target) {
@@ -430,19 +431,31 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
           409,
           "Nomor revisi tidak berurutan",
         );
+        revisionNo++;
+      } else {
+        snapshotNo = head.snapshot_no + 1;
+        // A correction keeps its cycle's original note, including after multiple snapshots.
+        if (revisionNo > 0)
+          revisionNote = (
+            await db.query(
+              "SELECT evidence->>'revisionNote' AS note FROM revisions WHERE proposal=$1 AND revision_no=$2 AND snapshot_no=0",
+              [target.proposal, revisionNo],
+            )
+          ).rows[0]?.note;
+      }
+      // A correction may keep its own approvals but cannot fall back to an older cycle.
+      if (revisionNo > 0)
         check(
-          next.note &&
+          revisionNote?.trim() &&
             !(
               await db.query(
-                "SELECT FROM revisions WHERE proposal=$1 AND lower(trim(evidence->>'reference'))=lower(trim($2))",
-                [target.proposal, d.fields.evidence],
+                "SELECT FROM revisions WHERE proposal=$1 AND revision_no<$2 AND lower(trim(evidence->>'reference'))=lower(trim($3))",
+                [target.proposal, revisionNo, d.fields.evidence],
               )
             ).rowCount,
           422,
           "Lengkapi catatan perubahan dan bukti persetujuan baru",
         );
-        revisionNo++;
-      } else snapshotNo = head.snapshot_no + 1;
     }
     return {
       ...d.fields,
@@ -450,7 +463,7 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
       predecessor: target?.revision,
       snapshotNo,
       revisionNo,
-      evidence: { reference: d.fields.evidence, revisionNote: next?.note },
+      evidence: { reference: d.fields.evidence, revisionNote },
       draft: body.id,
     };
   });
@@ -695,10 +708,17 @@ export async function detail(db: DB, user: Actor, id: string) {
 export async function download(db: DB, user: Actor, id: string) {
   const file = (
     await db.query(
-      `SELECT f.bytes,f.filename,f.mime FROM proposals p JOIN revisions r ON r.proposal=p.id JOIN files f ON f.revision=r.id WHERE ${scoped} AND f.id=$4 AND f.scan='CLEAN'`,
+      `SELECT f.bytes,f.filename,f.mime,f.hash, seal.file_ids[f.ordinal]=f.id AS sealed
+       FROM proposals p JOIN revisions r ON r.proposal=p.id JOIN files f ON f.revision=r.id
+       LEFT JOIN book_inputs seal ON seal.revision=f.revision WHERE ${scoped} AND f.id=$4 AND f.scan='CLEAN'`,
       [...params(user), uuid.parse(id)],
     )
   ).rows[0];
   check(file, 404, "Berkas tidak ditemukan");
-  return file;
+  check(
+    file.sealed && digest(file.bytes) === file.hash,
+    422,
+    "Berkas tidak utuh. Hubungi Sekretaris.",
+  );
+  return { bytes: file.bytes, filename: file.filename, mime: file.mime };
 }

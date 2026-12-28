@@ -34,6 +34,7 @@ export async function receive(msg: Envelope) {
     const r = await locked(db, data.revisionId);
     check(
       r?.event_id === data.eventId &&
+        (r.outcome !== "APPROVED" || r.intact) &&
         !r.revoked_at &&
         r.source_system === "DEMO" &&
         (
@@ -89,6 +90,7 @@ export async function acknowledge(revision: string, ack: Envelope) {
         r.source_system === body.sourceSystemId &&
         body.status === "APPLIED" &&
         body.eventId === r.event_id &&
+        (r.outcome !== "APPROVED" || r.intact) &&
         body.revisionId === revision &&
         !r.revoked_at,
       409,

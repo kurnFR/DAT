@@ -182,6 +182,10 @@ Run the [G4 scenarios](docs/G4.md) with the [release API](docs/g4.openapi.yaml).
 
 Use the [G5 runbook](docs/G5.md) and [reporting API](docs/g5.openapi.yaml). The synthetic build cannot authorize pilot access or production deployment.
 
+### Integrated review after G5
+
+[Audit report and retest guide](docs/INTEGRATED_AUDIT.md) tracks the synthetic findings against the unchanged PRD. Run `npm run audit:workflow` after seeding test data and after browser scenarios. The restore drill also checks workflow consistency on both sides of the snapshot. A consistent dataset can still contain pending work. Check queues and outstanding incidents before authorizing any replay.
+
 ## 7. Repository and change control
 
 Keep the application and API in `app/`, domain and adapters in `lib/`, migrations in `db/migrations/`, automated tests in `tests/`, deployment files in `deploy/`, API contracts, decisions and runbooks in `docs/`, and checks in `.github/workflows/`. The deploy directory remains planned. G1 uses the root compose.yaml for the development database.

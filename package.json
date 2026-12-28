@@ -16,6 +16,7 @@
     "test:e2e": "node --env-file-if-exists=.env.local tests/browser.mjs",
     "test:load": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/load-report.ts",
     "test:ocr": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/benchmark-ocr.ts",
+    "audit:workflow": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/audit-workflow.ts",
     "test:restore": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/restore-drill.ts",
     "demo:distribute": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/distribute.ts",
     "demo:operator": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/operator.ts",

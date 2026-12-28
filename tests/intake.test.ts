@@ -14,7 +14,7 @@ import { handle } from "../lib/http.ts";
 import { fixtures } from "../lib/fixtures.ts";
 import { source } from "../scripts/source.mjs";
 import { preview, verify } from "../lib/book.ts";
-import { submitSource, Problem, type Actor } from "../lib/intake.ts";
+import { download, submitSource, Problem, type Actor } from "../lib/intake.ts";
 
 const cfg = config(),
   prefix = randomUUID();
@@ -552,6 +552,13 @@ test("legacy corrupt snapshot still blocks preview and verification without leav
           .rowCount,
         0,
       );
+      const file = (
+        await db.query(
+          "SELECT id FROM files WHERE revision=$1 ORDER BY ordinal",
+          [revision],
+        )
+      ).rows[0];
+      await assert.rejects(download(db, reviewer, file.id), blocked);
       throw Error("rollback legacy fixture");
     }),
     /rollback legacy fixture/,

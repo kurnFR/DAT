@@ -229,6 +229,7 @@ export default function Home() {
   // Invalidate in-flight data when the current session ends, even if its
   // response was authorized before logout. New logins must start clean.
   const sessionEpoch = useRef(0);
+  const tabs = useRef<BroadcastChannel | null>(null);
   const endSession = () => {
     sessionEpoch.current++;
     reset();
@@ -252,12 +253,28 @@ export default function Home() {
   };
   useEffect(() => {
     window.addEventListener("expired", endSession);
+    if (typeof BroadcastChannel !== "undefined") {
+      tabs.current = new BroadcastChannel("dat-session");
+      tabs.current.onmessage = endSession;
+    }
     void reload();
-    return () => window.removeEventListener("expired", endSession);
+    return () => {
+      tabs.current?.close();
+      tabs.current = null;
+      window.removeEventListener("expired", endSession);
+    };
   }, []);
   if (data === undefined)
     return <main className="login">Membuka ruang kerja…</main>;
-  if (!data) return <Login reload={reload} />;
+  if (!data)
+    return (
+      <Login
+        reload={async () => {
+          tabs.current?.postMessage("changed");
+          await reload();
+        }}
+      />
+    );
   const { user, items, drafts, people } = data;
   const observer = ["LEAD", "AUDITOR"].includes(user.role);
   const dashboard = (observer || tab === "dashboard") && data.reporting;
@@ -371,6 +388,7 @@ export default function Home() {
               onClick={async () => {
                 try {
                   await api("logout", {});
+                  tabs.current?.postMessage("changed");
                   endSession();
                 } catch (e) {
                   setError(errorText(e));

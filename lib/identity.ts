@@ -343,6 +343,19 @@ export async function federated(db: DB, input: unknown, browser: string) {
   }
   return { id: u.id as string, via };
 }
+export async function closeSession(
+  db: DB,
+  sid: string,
+  event: "LOGOUT" | "REPLACED",
+) {
+  const row = (
+    await db.query(
+      "DELETE FROM sessions WHERE digest=$1 RETURNING actor,provider",
+      [sid],
+    )
+  ).rows[0];
+  if (row) await log(db, row.actor, event, row.provider);
+}
 export async function session(db: DB, id: string, via?: string) {
   const token = secret();
   await db.query(

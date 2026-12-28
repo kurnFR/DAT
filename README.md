@@ -24,6 +24,10 @@ Jalankan `npm run demo:distribute -- --watch` di terminal terpisah untuk penging
 
 Buka **Dashboard** untuk KPI bulanan WIB, tren, SLA dan riwayat revisi. Untuk tampilan pengamat gunakan LEAD-A atau AUDITOR-A dengan MFA simulasi. [Panduan G5](docs/G5.md) menjelaskan cakupan tiap akun, ekspor, pemulihan, uji beban dan syarat penerimaan yang masih terbuka.
 
+## Audit terpadu G1–G5
+
+Jalankan `npm run audit:workflow` pada data sintetis setelah pengujian untuk memeriksa pengajuan, revisi, keputusan, publikasi dan pengiriman. Hasil berisi jumlah agregat tanpa isi dokumen. [Laporan audit dan panduan pengujian](docs/INTEGRATED_AUDIT.md) menjelaskan temuan, uji regresi dan batas penerimaan.
+
 ## Dokumen acuan
 
 - [PRD utama](DAT_MASTER_PRD.md) menetapkan ruang lingkup dan kriteria penerimaan. Versi 7.3 menyatukan alur kerja, tiga diagram, tata kelola proyek dan matriks penerimaan. [Arsip v6.2](docs/archive/PRD-v6.2.md) hanya untuk riwayat.
