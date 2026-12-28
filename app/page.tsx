@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Archive,
   BriefcaseBusiness,
@@ -217,26 +217,34 @@ export default function Home() {
     setNote("");
     setError("");
   };
+  // Invalidate in-flight data when the current session ends, even if its
+  // response was authorized before logout. New logins must start clean.
+  const sessionEpoch = useRef(0);
+  const endSession = () => {
+    sessionEpoch.current++;
+    reset();
+    setBusy(false);
+    setData(null);
+  };
   const reload = async () => {
+    const epoch = sessionEpoch.current;
     setBusy(true);
     setError("");
     try {
-      setData(await api<State>("inbox"));
+      const inbox = await api<State>("inbox");
+      if (epoch === sessionEpoch.current) setData(inbox);
     } catch (e) {
-      setData(null);
+      if (epoch !== sessionEpoch.current) return;
+      endSession();
       setError(errorText(e));
     } finally {
-      setBusy(false);
+      if (epoch === sessionEpoch.current) setBusy(false);
     }
   };
   useEffect(() => {
-    const expire = () => {
-      reset();
-      setData(null);
-    };
-    window.addEventListener("expired", expire);
+    window.addEventListener("expired", endSession);
     void reload();
-    return () => window.removeEventListener("expired", expire);
+    return () => window.removeEventListener("expired", endSession);
   }, []);
   if (data === undefined)
     return <main className="login">Membuka ruang kerja…</main>;
@@ -249,11 +257,13 @@ export default function Home() {
     void reload();
   };
   const open = async (id: string) => {
+    const epoch = sessionEpoch.current;
     try {
       setError("");
-      setItem(await api<Detail>("proposals/" + id));
+      const detail = await api<Detail>("proposals/" + id);
+      if (epoch === sessionEpoch.current) setItem(detail);
     } catch (e) {
-      setError(errorText(e));
+      if (epoch === sessionEpoch.current) setError(errorText(e));
     }
   };
   const reviewer = ["DIRECTOR", "RECORDER", "CONTROL"].includes(user.role);
@@ -328,8 +338,7 @@ export default function Home() {
               onClick={async () => {
                 try {
                   await api("logout", {});
-                  reset();
-                  setData(null);
+                  endSession();
                 } catch (e) {
                   setError(errorText(e));
                 }
@@ -553,14 +562,15 @@ export default function Home() {
             aria-pressed={data.consent}
             disabled={busy}
             onClick={async () => {
+              const epoch = sessionEpoch.current;
               setBusy(true);
               try {
                 await api("consent", { enabled: !data.consent });
-                await reload();
+                if (epoch === sessionEpoch.current) await reload();
               } catch (e) {
-                setError(errorText(e));
+                if (epoch === sessionEpoch.current) setError(errorText(e));
               } finally {
-                setBusy(false);
+                if (epoch === sessionEpoch.current) setBusy(false);
               }
             }}
           >

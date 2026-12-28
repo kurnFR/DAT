@@ -207,9 +207,41 @@ try {
   await btn("Terapkan sorotan").click();
   await page.getByText("Draf tersimpan", { exact: true }).waitFor();
   await btn("Teruskan ke Direktur").click();
+  // Simulate an inbox response that was authorized before logout but arrives afterwards.
+  const delayed = Promise.withResolvers();
+  const fetched = Promise.withResolvers();
+  await page.route(
+    "**/api/inbox",
+    async (route) => {
+      const response = await route.fetch();
+      fetched.resolve();
+      await delayed.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
   await btn("Konfirmasi penerusan").click();
   await page.getByText("Buku diteruskan ke Direktur.").waitFor();
+  await fetched.promise;
   await btn("Keluar").click();
+  const account = page.getByRole("combobox", { name: "Akun" });
+  await account.waitFor();
+  const late = page.waitForResponse(
+    (response) => response.url() === origin + "/api/inbox",
+  );
+  delayed.resolve();
+  await (await late).finished();
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done(true))),
+      ),
+  );
+  assert.equal(
+    await account.isVisible(),
+    true,
+    "Late inbox must not restore a logged-out Secretary",
+  );
   await signIn("DIRECTOR-A");
   await desk();
   await btn("Paraf").click();
@@ -285,7 +317,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, approval stamped PDF verification, Hold, cancellation, manual release and both recipient downloads",
+    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, late inbox after logout, approval stamped PDF verification, Hold, cancellation, manual release and both recipient downloads",
   );
 } catch (e) {
   if (page)
