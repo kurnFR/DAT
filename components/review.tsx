@@ -201,7 +201,8 @@ export function Review({
                     {v.revision_no} · Versi {v.snapshot_no + 1} · {v.uploader}
                   </strong>
                   {v.source_record && <p>Record {v.source_record}</p>}
-                  <p>{v.note || v.reason}</p>
+                  {v.note && <p>{v.note}</p>}
+                  {v.reason && <p>Koreksi · {v.reason}</p>}
                 </div>
               ))}
             </div>

@@ -29,6 +29,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng
       - run: npm run check && npm test
+      - run: npm run audit:workflow
       - name: Rehearse isolated restore before restarting distribution
         run: npm run test:restore -- --compose
       - run: npm run test:load
@@ -41,5 +42,6 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run audit:workflow
       - if: always() && hashFiles('.env.local') != ''
         run: docker compose --env-file .env.local down

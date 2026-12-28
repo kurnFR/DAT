@@ -423,10 +423,24 @@ try {
   await signIn("PIC-A");
   await btn("Dashboard").click();
   await page.getByText(/^Pembaruan berkala · /).waitFor();
+  // A second tab shares the cookie but has no live stream. Do not leave its
+  // previously authorized inbox visible after logout or a subsequent login.
+  const sibling = await context.newPage();
+  sibling.setDefaultTimeout(10000);
+  await sibling.goto("/");
+  await sibling.getByRole("button", { name: "Keluar" }).waitFor();
+  await btn("Keluar").click();
+  await sibling.getByRole("combobox", { name: "Akun" }).waitFor();
+  await signIn("SECRETARY-B");
+  assert.equal(
+    await sibling.getByRole("button", { name: "Keluar" }).count(),
+    0,
+  );
+  await sibling.close();
   await btn("Keluar").click();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, late inbox after logout, approval stamped PDF verification, Hold, cancellation, manual release both recipient downloads, scoped dashboard, SSE updates, keyboard, sorting, themes, revocation and polling",
+    "PASS: source retry, draft, file order, manual submission, department scope, book download, verification, correction, OCR, Director draft, cancel, late inbox after logout, approval stamped PDF verification, Hold, cancellation, manual release both recipient downloads, scoped dashboard, SSE updates, keyboard, sorting, themes, revocation, polling and cross-tab logout",
   );
 } catch (e) {
   if (page)

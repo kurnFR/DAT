@@ -59,13 +59,37 @@ paths:
               properties:
                 fields:
                   type: string
-                  description: JSON with id, version, pic, manager, title, category, number and evidence. Optional correction contains proposal and revision UUIDs. For a new manual revision use resubmission instead, with proposal and revision UUIDs, next integer and note. Submission requires a completed negative result, a change note and new approval evidence.
+                  description: JSON with id, version, pic, manager, title, category, number and evidence. Optional correction contains proposal and revision UUIDs. For a new manual revision use resubmission instead, with proposal and revision UUIDs, next integer and note. Submission requires a completed negative result, a change note and new approval evidence. A correction keeps the original change note for the cycle and cannot reuse an approval reference from an earlier cycle.
                 files:
                   type: array
                   maxItems: 5
                   items: {type: string, format: binary}
       responses:
         '200': {description: Draft with file verdicts and incremented version}
+  /files/{id}:
+    get:
+      operationId: downloadSealedAttachment
+      security: [{session: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Scoped attachment with matching ordinal, sealed identity and digest.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '401': {description: Session invalid}
+        '404': {description: Unavailable or outside the current grant}
+        '422': {description: Attachment integrity check failed}
+  /logout:
+    post:
+      operationId: endBrowserSession
+      security: [{session: []}]
+      description: Requires the configured Origin. Deleting the same browser session twice is safe.
+      responses:
+        '200': {description: Cookie cleared and session retired}
+        '401': {description: No session cookie}
+        '403': {description: Origin denied}
   /proposals/{id}/book:
     post:
       operationId: reviewBook
@@ -125,7 +149,7 @@ paths:
                 password: {type: string, format: password, maxLength: 150}
                 mfa: {type: string, maxLength: 64}
       responses:
-        '200': {description: Local session cookie issued}
+        '200': {description: Local session cookie issued. Successful sign-in retires the previous session presented by this browser.}
         '401': {description: Invalid credentials or locked account}
   /credential:
     post:
@@ -179,7 +203,7 @@ paths:
                 payload: {type: string, maxLength: 2048, description: Signed synthetic claims serialized as JSON by the local operator}
                 signature: {$ref: '#/components/schemas/Hash'}
       responses:
-        '200': {description: Mapped session cookie issued}
+        '200': {description: Mapped session cookie issued. Successful sign-in retires the previous session presented by this browser.}
         '401': {description: Invalid assertion or missing mapping}
         '403': {description: Provider disabled}
 components:

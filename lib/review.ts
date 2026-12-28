@@ -166,7 +166,10 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
   const visible = layers.filter(
     (l) =>
       l.actor === user.id ||
-      (l.role === "SECRETARY" && forwarded && user.role !== "CONTROL"),
+      (l.role === "SECRETARY" &&
+        forwarded &&
+        l.actor === data.secretary &&
+        user.role !== "CONTROL"),
   );
   const actions = (
     await db.query(

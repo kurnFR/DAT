@@ -5,6 +5,7 @@ import { review } from "./review.ts";
 import { stamp, validateArtifact } from "./evidence.ts";
 import { current } from "./intake.ts";
 import {
+  closeSession,
   challenge,
   credential,
   local,
@@ -195,6 +196,9 @@ export async function handle(req: Request) {
           "; HttpOnly; SameSite=Strict; Path=/api/federation; Max-Age=120",
       );
     }
+    const token = req.headers
+      .get("cookie")
+      ?.match(/(?:^|;\s*)dat_session=([a-f0-9]{64})(?:;|$)/)?.[1];
     if (
       post &&
       (path === "/api/login" || path === "/api/federation/complete")
@@ -214,6 +218,8 @@ export async function handle(req: Request) {
             { error: "Akun atau kredensial tidak sesuai. Coba lagi nanti." },
             401,
           );
+        // Successful identity replacement also ends the previous browser's stream.
+        if (token) await closeSession(db, digest(token), "REPLACED");
         return json(
           { id: identity.id },
           200,
@@ -221,12 +227,14 @@ export async function handle(req: Request) {
         );
       });
     }
-    const token = req.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)dat_session=([a-f0-9]{64})(?:;|$)/)?.[1];
     check(token, 401, "Silakan masuk kembali");
     const sid = digest(token);
     if (!post && path === "/api/dashboard/stream") return await live(req, sid);
+    if (post && path === "/api/logout") {
+      // Delete directly instead of upgrading two concurrent shared session locks.
+      await tx((db) => closeSession(db, sid, "LOGOUT"));
+      return json({ ok: true }, 200, cookie(""));
+    }
     // Bound the upload before opening the write transaction.
     const isDraft = post && path === "/api/drafts";
     if (isDraft)
@@ -334,10 +342,6 @@ export async function handle(req: Request) {
               output.kind === "png" ? "image/png" : "application/pdf",
           },
         });
-      }
-      if (post && path === "/api/logout") {
-        await db.query("DELETE FROM sessions WHERE digest=$1", [sid]);
-        return json({ ok: true }, 200, cookie(""));
       }
       if (!post && path === "/api/inbox")
         return json({

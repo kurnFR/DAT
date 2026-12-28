@@ -9,7 +9,7 @@ export async function principal(db: DB, sid: string): Promise<Actor> {
  JOIN departments d ON u.dept=d.id JOIN sessions s ON s.actor=u.id
  LEFT JOIN identity_providers ip ON ip.id=s.provider
  WHERE s.digest=$1 AND s.expires_at>clock_timestamp() AND u.active AND u.role<>'SOURCE'
- AND (s.provider IS NULL OR ip.enabled) AND (NOT u.require_mfa OR s.mfa_verified) FOR SHARE OF u`,
+ AND (s.provider IS NULL OR ip.enabled) AND (NOT u.require_mfa OR s.mfa_verified) FOR SHARE OF u,s`,
       [sid],
     )
   ).rows[0];

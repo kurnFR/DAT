@@ -34,6 +34,7 @@ paths:
         Open the book using the G2 book endpoint first. Supply the exact
         revision and X-Book-Hash. Only a verification attached to this PDF qualifies.
         OPEN returns analysis, active layers, action times, decision and evidence state.
+        A shared Secretary layer must belong to the Secretary who forwarded this revision. Other drafts remain private.
         PAGE renders the requested page. ASK returns excerpts or an abstention.
         SAVE appends the next layer version. RECEIVED and PRINTED confirm actions.
         FORWARD freezes the manifest after acknowledgment of the current AI status.
