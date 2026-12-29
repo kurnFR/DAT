@@ -1,0 +1,242 @@
+openapi: 3.1.0
+info:
+  title: DAT and head-office source contract
+  version: 1.0.0-draft
+  description: Proposed D1 interfaces for sandbox acceptance. The synthetic runtime uses a different contract.
+servers:
+  - url: https://dat.example.invalid
+security:
+  - mutualTLS: []
+paths:
+  /api/v1/integrations/proposals:
+    post:
+      operationId: submitProposal
+      summary: Source submits one locked proposal version to DAT
+      parameters:
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Time'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Proposal' }
+      responses:
+        '201': { $ref: '#/components/responses/Receipt' }
+        '200': { $ref: '#/components/responses/Receipt' }
+        '409': { description: 'Key conflict, fork, stale head or unresolved predecessor' }
+        '422': { description: 'Evidence, file or approval chain failed validation' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/dat/documents/{versionRef}:
+    servers:
+      - url: https://source.example.invalid
+    get:
+      operationId: readImmutableVersion
+      summary: DAT retrieves authorized original bytes without redirects
+      parameters:
+        - name: versionRef
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Identifier' }
+      responses:
+        '200':
+          description: Check actual MIME type, length, digest and scan result before rendering
+          content:
+            application/pdf: {}
+            image/jpeg: {}
+            image/png: {}
+            text/html: {}
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/dat/decisions:
+    servers:
+      - url: https://source.example.invalid
+    post:
+      operationId: applyReleasedDecision
+      summary: Source records the immutable event and returns a signed receipt after commit
+      parameters:
+        - $ref: '#/components/parameters/Key'
+        - $ref: '#/components/parameters/Time'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200':
+          description: Durable first application or identical replay
+          headers:
+            X-DAT-Time:
+              required: true
+              schema: { type: string, pattern: '^[0-9]{10}$' }
+            X-DAT-Signature:
+              required: true
+              schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Acknowledgment' }
+        '409': { description: Event already applied with different content }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    mutualTLS: { type: mutualTLS }
+  parameters:
+    Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    Time:
+      name: X-DAT-Time
+      in: header
+      required: true
+      schema: { type: string, pattern: '^[0-9]{10}$' }
+    Signature:
+      name: X-DAT-Signature
+      in: header
+      required: true
+      schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+  responses:
+    Receipt:
+      description: Stable submission receipt, including on identical retries
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [datProposalId, revisionId, revisionNo, status]
+            properties:
+              datProposalId: { type: string, format: uuid }
+              revisionId: { type: string, format: uuid }
+              revisionNo: { type: integer, minimum: 0 }
+              status: { const: SUBMITTED }
+    Error:
+      description: Sanitized failure. See the production contract for retry rules.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, requestId]
+            properties:
+              code: { type: string }
+              requestId: { type: string, format: uuid }
+  schemas:
+    Identifier:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,80}$'
+    Digest:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+    Document:
+      type: object
+      additionalProperties: false
+      required: [order, kind, type, versionRef, bytes, sha256]
+      properties:
+        order: { type: integer, minimum: 1, maximum: 5 }
+        kind: { enum: [MAIN, ATTACHMENT] }
+        type: { enum: [application/pdf, image/jpeg, image/png, text/html] }
+        versionRef: { $ref: '#/components/schemas/Identifier' }
+        bytes: { type: integer, minimum: 1, maximum: 2097152 }
+        sha256: { $ref: '#/components/schemas/Digest' }
+    Step:
+      type: object
+      additionalProperties: false
+      required: [sequence, actorId, status, evidenceRef, approvedAt, method]
+      properties:
+        sequence: { type: integer, minimum: 1 }
+        actorId: { $ref: '#/components/schemas/Identifier' }
+        status: { const: APPROVED }
+        evidenceRef: { $ref: '#/components/schemas/Identifier' }
+        approvedAt: { type: string, format: date-time }
+        method: { enum: [ELECTRONIC, PAPER] }
+    Proposal:
+      type: object
+      additionalProperties: false
+      required: [sourceSystemId, sourceRecordId, rootSourceRecordId, sourceRevision, proposalNumber, title, proposalType, departmentCode, submitterId, managerId, sentAt, approvalChain, documents]
+      properties:
+        sourceSystemId: { $ref: '#/components/schemas/Identifier' }
+        sourceRecordId: { $ref: '#/components/schemas/Identifier' }
+        rootSourceRecordId: { $ref: '#/components/schemas/Identifier' }
+        sourceRevision: { type: integer, minimum: 0 }
+        previousSourceRecordId: { $ref: '#/components/schemas/Identifier' }
+        datProposalId: { type: string, format: uuid }
+        revisionNote: { type: string, minLength: 1, maxLength: 500 }
+        proposalNumber: { type: string, minLength: 1, maxLength: 55 }
+        title: { type: string, minLength: 1, maxLength: 140 }
+        proposalType: { $ref: '#/components/schemas/Identifier' }
+        departmentCode: { $ref: '#/components/schemas/Identifier' }
+        divisionCode: { $ref: '#/components/schemas/Identifier' }
+        submitterId: { $ref: '#/components/schemas/Identifier' }
+        managerId: { $ref: '#/components/schemas/Identifier' }
+        sentAt: { type: string, format: date-time }
+        approvalChain:
+          type: array
+          minItems: 3
+          maxItems: 3
+          prefixItems:
+            - { $ref: '#/components/schemas/Step', properties: { sequence: { const: 1 } } }
+            - { $ref: '#/components/schemas/Step', properties: { sequence: { const: 2 } } }
+            - type: object
+              additionalProperties: false
+              required: [sequence, role, status]
+              properties:
+                sequence: { const: 3 }
+                role: { const: PRESIDENT_DIRECTOR }
+                status: { const: PENDING }
+        documents:
+          type: array
+          minItems: 1
+          maxItems: 5
+          prefixItems:
+            - { $ref: '#/components/schemas/Document', properties: { order: { const: 1 }, kind: { const: MAIN } } }
+          items:
+            $ref: '#/components/schemas/Document'
+            properties: { kind: { const: ATTACHMENT } }
+      if: { properties: { sourceRevision: { const: 0 } } }
+      then:
+        not:
+          anyOf:
+            - required: [previousSourceRecordId]
+            - required: [datProposalId]
+            - required: [revisionNote]
+      else:
+        required: [previousSourceRecordId, datProposalId, revisionNote]
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [eventId, datProposalId, revisionId, revisionNo, sourceSystemId, sourceRecordId, rootSourceRecordId, decision, method, decidedAt, releasedAt, reason]
+      properties:
+        eventId: { type: string, format: uuid }
+        datProposalId: { type: string, format: uuid }
+        revisionId: { type: string, format: uuid }
+        revisionNo: { type: integer, minimum: 0 }
+        sourceSystemId: { $ref: '#/components/schemas/Identifier' }
+        sourceRecordId: { $ref: '#/components/schemas/Identifier' }
+        rootSourceRecordId: { $ref: '#/components/schemas/Identifier' }
+        decision: { enum: [APPROVED, REJECTED, REVISION_REQUIRED] }
+        method: { enum: [PAPER, ELECTRONIC] }
+        decidedAt: { type: string, format: date-time }
+        releasedAt: { type: string, format: date-time }
+        reason: { type: string, maxLength: 500 }
+        approvalId: { type: string, format: uuid }
+        sha256: { $ref: '#/components/schemas/Digest' }
+        verify: { type: string, format: uri, pattern: '^https://' }
+      if: { properties: { decision: { const: APPROVED } } }
+      then: { required: [approvalId, sha256, verify] }
+      else:
+        properties: { reason: { pattern: '\S' } }
+        not:
+          anyOf:
+            - required: [approvalId]
+            - required: [sha256]
+            - required: [verify]
+    Acknowledgment:
+      type: object
+      additionalProperties: false
+      required: [eventId, revisionId, sourceSystemId, status]
+      properties:
+        eventId: { type: string, format: uuid }
+        revisionId: { type: string, format: uuid }
+        sourceSystemId: { $ref: '#/components/schemas/Identifier' }
+        status: { const: APPLIED }

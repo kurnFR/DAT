@@ -30,8 +30,28 @@ export function demoPassword(id: string) {
   if (!password || password.length < 16) throw Error("Run setup:demo first");
   return password;
 }
-export function config() {
-  const { DAT_MODE, DATABASE_URL, DAT_SOURCE_TOKEN, DAT_ORIGIN } = process.env;
+export function config(values: Record<string, string | undefined> = process.env) {
+  const { DAT_MODE, DAT_TARGET, DATABASE_URL, DAT_SOURCE_TOKEN, DAT_ORIGIN } =
+    values;
+  if (DAT_TARGET !== undefined) {
+    if (
+      DAT_TARGET !== "server-pilot" ||
+      DAT_MODE !== "synthetic" ||
+      DAT_ORIGIN !== "http://127.0.0.1:3200" ||
+      !DATABASE_URL ||
+      !/^postgres:\/\/dat_(app|owner):[a-f0-9]{48}@db:5432\/dat_pilot$/.test(
+        DATABASE_URL,
+      ) ||
+      !DAT_SOURCE_TOKEN ||
+      !/^[a-f0-9]{48}$/.test(DAT_SOURCE_TOKEN) ||
+      values.DAT_SCAN_MODE !== "isolated" ||
+      values.DAT_DEMO_FAULT ||
+      values.DAT_AI_MODE ||
+      values.DAT_STAMP_MODE
+    )
+      throw Error("Invalid private server pilot configuration");
+    return { url: DATABASE_URL, token: DAT_SOURCE_TOKEN, origin: DAT_ORIGIN };
+  }
   if (
     DAT_MODE !== "synthetic" ||
     !DATABASE_URL ||

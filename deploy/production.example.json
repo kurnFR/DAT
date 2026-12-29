@@ -1,0 +1,82 @@
+{
+  "status": "DRAFT",
+  "liveTraffic": false,
+  "origin": null,
+  "timezone": "Asia/Jakarta",
+  "database": {
+    "name": "dat_production",
+    "applicationDsnSecretRef": null,
+    "migratorDsnSecretRef": null,
+    "tlsVerifyPeer": true,
+    "encryptedStorage": true
+  },
+  "identity": {
+    "entraTenantId": null,
+    "clientId": null,
+    "certificateSecretRef": null,
+    "callbackPath": "/api/auth/entra/callback",
+    "requireMfa": true,
+    "sourceFederationEnabled": false,
+    "roleBindingsRef": null,
+    "breakGlassProcedureRef": null
+  },
+  "source": {
+    "enabled": false,
+    "id": null,
+    "origin": null,
+    "allowedDepartments": [],
+    "trustedPeerCertificateRef": null,
+    "datClientCertificateRef": null,
+    "intakeKeyRef": null,
+    "callbackKeyRef": null,
+    "ackKeyRef": null,
+    "allowRedirects": false,
+    "timeoutMs": 10000,
+    "retrySeconds": [30, 60],
+    "clockSkewSeconds": 300
+  },
+  "files": {
+    "manualMimeTypes": ["application/pdf", "image/jpeg", "image/png"],
+    "maxFiles": 5,
+    "maxBytesPerFile": 2097152,
+    "maxBookPages": 100,
+    "scannerSocket": null,
+    "maxSignatureAgeHours": 24,
+    "scannerTimeoutMs": 10000,
+    "quarantineOnError": true,
+    "retentionPolicyRef": null
+  },
+  "release": {
+    "mode": "HYBRID",
+    "reminderWorkingHours": 4,
+    "approvalDelayHours": 24,
+    "weekdays": [1, 2, 3, 4, 5],
+    "startHour": 9,
+    "endHour": 17,
+    "holidayCalendarRef": null,
+    "negativeResults": "MANUAL_WITH_REASON"
+  },
+  "messages": {
+    "source": "DISABLED",
+    "manual": "DISABLED",
+    "providerSecretRef": null,
+    "approvedTemplateRef": null,
+    "requireOptIn": true
+  },
+  "ai": {
+    "localEndpoint": null,
+    "modelVersion": null,
+    "approvedViews": [],
+    "externalProviders": [],
+    "webAllowlist": [],
+    "commissioningEvidenceRef": null
+  },
+  "operations": {
+    "archiveTargetRef": null,
+    "offsiteBackupRef": null,
+    "alertRouteRef": null,
+    "targetRpoMinutes": 15,
+    "targetRtoMinutes": 240,
+    "cutoverRecordRef": null
+  }
+}

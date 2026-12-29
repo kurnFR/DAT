@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up DAT pilot and verify isolated restore
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/dat-server/project
+ExecStart=/bin/bash deploy/server/backup
+UMask=0077
+TimeoutStartSec=15min

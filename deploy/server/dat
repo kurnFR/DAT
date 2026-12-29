@@ -1,0 +1,66 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$(realpath "$0")")/../.."
+source deploy/server/local.sh
+case ${1:-} in
+  up)
+    node deploy/server/configure.mjs
+    compose build web
+    compose up -d --wait db
+    compose run --rm -T setup
+    compose run --rm -T --no-deps web node deploy/server/check.ts
+    compose up -d --wait --wait-timeout 100 web worker
+    ;;
+  check)
+    compose ps
+    compose exec -T web node deploy/server/check.ts
+    for service in db web worker; do
+      test "$(docker inspect --format '{{.State.Health.Status}}' "$(compose ps -q "$service")")" = healthy
+    done
+    curl --fail --silent --show-error --max-time 8 http://127.0.0.1:3200/api/health
+    echo
+    ;;
+  evidence)
+    image=$(docker inspect --format '{{.Image}}' "$(compose ps -q web)")
+    matrix=$(compose exec -T web node --input-type=module <<'NODE'
+import { closePool, tx } from './lib/db.ts';
+import { pilotDatabase, validateSchema } from './deploy/readiness.ts';
+import { progress } from './deploy/pilot-cases.ts';
+try {
+  console.log(JSON.stringify(await tx(async db => {
+    await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await pilotDatabase(db);
+    await validateSchema(db);
+    return progress(db);
+  })));
+} finally { await closePool(); }
+NODE
+)
+    node --input-type=module - "$matrix" "$image" <<'NODE'
+import { writeEvidence } from './deploy/evidence.ts';
+import { writeFileSync } from 'node:fs';
+const path = writeEvidence(JSON.parse(process.argv[2]));
+writeFileSync(path + '.image', process.argv[3] + '\n', {flag: 'wx', mode: 0o600});
+console.log(path);
+NODE
+    ;;
+  schedule)
+    dir="$HOME/.local/share/dat-server"
+    units="$HOME/.config/systemd/user"
+    mkdir -p "$dir" "$units"
+    if [[ ! -e $dir/project ]]; then ln -s "$PWD" "$dir/project"; fi
+    [[ "$dir/project" -ef "$PWD" ]] || { echo "Check $dir/project" >&2; exit 1; }
+    install -m 600 deploy/server/dat-pilot-backup.{service,timer} "$units/"
+    systemctl --user daemon-reload
+    systemctl --user enable --now dat-pilot-backup.timer
+    systemctl --user start dat-pilot-backup.service
+    ;;
+  mfa)
+    [[ ${2:-} =~ ^(DIRECTOR|RECORDER|CONTROL|LEAD|AUDITOR)-[AB]$ ]] || exit 2
+    compose run --rm --no-deps -T setup node scripts/operator.ts "{\"action\":\"MFA\",\"id\":\"$2\"}"
+    ;;
+  stop) compose stop worker web db ;;
+  backup) exec deploy/server/backup ;;
+  *) echo "Usage: $0 up|check|evidence|mfa ACCOUNT|stop|backup|schedule" >&2; exit 2 ;;
+esac

@@ -1,7 +1,7 @@
 # DAT Master PRD v7.3
 
 **Director Approval Tracker**
-28 December 2026
+29 December 2026
 
 **Development baseline.** Sections 1–4 define the product, Section 5 maps the workflow, Section 6 governs delivery and Section 7 defines acceptance. Pilot authorization remains pending.
 
@@ -95,6 +95,8 @@ The PIC sees assigned work, the Manager sees authorized reports and the Secretar
 ### 3.2 Readiness and evidence
 
 Use Sections 6 and 7 for gate evidence. DAT_MASTER_DEVELOPMENT.md tracks implementation and technical contracts. A test plan alone cannot satisfy a gate. Collect test results, commit ID, environment and reviewer approval. Require source sandbox acceptance, local AI commissioning, security review, user acceptance and a timed restore drill before production.
+
+**Server pilot, 29 December 2026.** The private server runs synthetic G1–G5 workflows. The deployment record and recovery procedure are in docs/SERVER.md. Review the proposed production agreement in docs/PRODUCTION.md, deploy/production.example.json and docs/production.openapi.yaml against D1–D9. These drafts do not authorize real data, external delivery or cutover.
 
 ### 3.3 Reporting definitions
 

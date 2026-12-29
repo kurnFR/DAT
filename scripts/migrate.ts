@@ -11,7 +11,10 @@ const migrations = [
   "007_monitoring",
 ];
 await tx(async (db) => {
-  if (process.argv.includes("--pilot")) {
+  if (
+    process.argv.includes("--pilot") ||
+    process.env.DAT_TARGET === "server-pilot"
+  ) {
     const { pilotDatabase } = await import("../deploy/readiness.ts");
     await pilotDatabase(db);
   }

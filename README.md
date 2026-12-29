@@ -4,6 +4,12 @@ DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang
 
 **Status 28 Desember 2026** — [G1](docs/G1.md), [G2](docs/G2.md), [G3](docs/G3.md), [G4](docs/G4.md) dan [G5](docs/G5.md) tersedia untuk simulasi lokal. Sekretaris memeriksa buku dan meneruskan hasil tinjauan. Direktur pribadi atau operator kertas yang berwenang mencatat satu keputusan. Sekretaris merilis hasil atau menunggu jadwal otomatis untuk persetujuan yang memenuhi syarat. Integrasi nyata, penerimaan pengguna dan deployment produksi masih terbuka.
 
+## Pilot privat di server
+
+Buka [DAT pada server](http://127.0.0.1:3200) dari peramban di server. Gunakan SECRETARY-A dan nilai DAT_PASSWORD_SECRETARY_A dari berkas privat `~/.config/dat-server/accounts.env`. Jalankan `deploy/server/dat check` untuk memeriksa layanan dan `deploy/server/dat evidence` untuk membuat lembar UAT. Gunakan data sintetis saja.
+
+[Panduan server](docs/SERVER.md) mencakup instalasi, pekerja distribusi, PostgreSQL 16, hasil pengujian dan pemulihan. [Usulan konfigurasi dan kontrak produksi](docs/PRODUCTION.md) merinci keputusan D1–D9 yang masih menunggu persetujuan. Lingkungan ini terpisah dari demo lokal di port 3000.
+
 ## Latihan pilot lokal
 
 Untuk mencoba 12 proposal sintetis dari kotak masuk Sekretaris, gunakan [panduan pilot lokal dan lembar UAT](docs/PILOT_LOCAL.md). Siapkan checkout khusus di Linux dengan Git, Node.js 24.10+ seri 24, Docker Compose v2, Poppler dan Tesseract bahasa Inggris. Hentikan demo biasa terlebih dahulu karena kedua lingkungan memakai port yang sama.

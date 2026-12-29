@@ -1,0 +1,57 @@
+#!/bin/bash
+# A local pilot backup must survive decryption and an isolated restore before rotation.
+set -euo pipefail
+umask 077
+cd "$(dirname "$(realpath "$0")")/../.."
+source deploy/server/local.sh
+db() { compose exec -T db "$@"; }
+directory="$HOME/.local/share/dat-server/backups"
+key="$HOME/.config/dat-server/backup.key"
+mkdir -p "$directory"
+test -s "$key"
+exec 9>"$directory/.lock"
+flock -n 9
+export GNUPGHOME="$HOME/.config/dat-server/gnupg"
+mkdir -p "$GNUPGHOME"
+cipher=(gpg --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-file "$key")
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+tmp=$(mktemp "$directory/.pending-XXXXXXXX")
+target="dat_verify_$(date +%s)_$$"
+created=false
+cleanup() {
+  rm -f "$tmp"
+  if "$created"; then db dropdb -U postgres "$target"; fi
+}
+trap cleanup EXIT
+db pg_dump -U dat_owner -Fc --no-owner --no-acl \
+  --exclude-table-data=public.sessions --exclude-table-data=public.identity_codes \
+  --exclude-table-data=public.login_challenges dat_pilot |
+  "${cipher[@]}" --cipher-algo AES256 --symmetric --output - >"$tmp"
+start=$SECONDS
+db createdb -U postgres -O dat_owner -T template0 "$target"
+created=true
+db psql -X -U postgres -d "$target" -v ON_ERROR_STOP=1 -c "REVOKE ALL ON DATABASE $target FROM PUBLIC"
+"${cipher[@]}" --decrypt "$tmp" | db pg_restore --single-transaction --exit-on-error \
+  --no-owner --no-privileges -U dat_owner -d "$target"
+compose run --rm --no-deps -T setup node --input-type=module - "$target" <<'NODE'
+import pg from 'pg';
+import assert from 'node:assert/strict';
+import { config } from './lib/db.ts';
+import { auditWorkflow } from './lib/workflow-audit.ts';
+import { validateSchema } from './deploy/readiness.ts';
+const target = process.argv[2];
+assert.match(target, /^dat_verify_[0-9]+_[0-9]+$/);
+const client = new pg.Client({connectionString: new URL('/'+target,config().url).href});
+await client.connect();
+try {
+  await client.query("BEGIN READ ONLY");
+  await validateSchema(client);
+  assert.equal((await client.query("SELECT FROM sessions UNION ALL SELECT FROM identity_codes UNION ALL SELECT FROM login_challenges")).rowCount, 0);
+  const result = await auditWorkflow(client);
+  assert.ok(result.consistent && result.counts.snapshots >= 12);
+  console.log(JSON.stringify(result));
+} finally { await client.end(); }
+NODE
+mv "$tmp" "$directory/dat-$stamp.dump.gpg"
+echo "Verified $stamp in $((SECONDS-start))s"
+find "$directory" -maxdepth 1 -type f -name 'dat-????????T??????Z.dump.gpg' -mtime +13 -delete

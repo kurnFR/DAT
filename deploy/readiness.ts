@@ -111,7 +111,8 @@ export async function pilotDatabase(db: DB) {
   ).rows[0];
   ensure(
     target.name === "dat-pilot" &&
-      target.db === "dat_g1" &&
+      target.db ===
+        (process.env.DAT_TARGET === "server-pilot" ? "dat_pilot" : "dat_g1") &&
       Math.floor(target.version / 10000) === 16,
     "Pilot database required",
   );

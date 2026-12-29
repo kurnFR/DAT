@@ -4,6 +4,8 @@
 
 The G1 tests exercise A01–A05 for simulated source credentials, intake, upload validation, local sessions and scope only. They also cover part of A06 and A22 through Secretary verification and row details. No later gate is satisfied by these tests. The scanner combines the sample allowlist with an isolated marker check or an offline ClamAV test signature. The source resolves fixed fixture references and cannot initiate network downloads.
 
+**29 December 2026.** The [server runbook](docs/SERVER.md) covers the isolated synthetic installation and verification. Use the [production agreement](docs/PRODUCTION.md) and [OpenAPI draft](docs/production.openapi.yaml) for D1–D9 review. The intake example below illustrates lineage. The draft contract adds mandatory document sizes, digests and upstream approval times and methods.
+
 ## 1. Start with two submissions and one inbox
 
 **First demonstration.** In a clean development environment, a synthetic source sends a complete chain and an authorized PIC submits a PDF with one JPG. Repeat each request. The Secretary sees two proposals, each at revision 0, with different channel labels. A user in another department sees neither. A separate test of Secretary upload on behalf of a PIC shows both identities in History.

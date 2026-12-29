@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!next.config.mjs
+!postcss.config.mjs
+!app/**
+!components/**
+!lib/**
+!db/migrations/**
+!scripts/**
+!deploy/*.ts
+!deploy/server/*.ts
+!tests/**
+!DAT_MASTER_PRD.md
+!deploy/server/grants.sql
