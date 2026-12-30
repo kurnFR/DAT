@@ -9,10 +9,26 @@ ensure(standalone, "Standalone required");
 try {
   const scan = await scannerStatus();
   console.log(JSON.stringify({ scan }));
-  ensure(
-    scan.ready && (await inspectStream(Buffer.from("DAT scanner readiness"))),
-    "Scanner unavailable or definitions older than 24 hours",
-  );
+  const sample = Buffer.from("DAT scanner readiness");
+  if (process.argv[2] === "--expect-quarantine") {
+    // Local application parity only. An unreachable scanner is still a failure.
+    const date = Date.parse(scan.version.split("/")[2] + " UTC");
+    ensure(
+      /^ClamAV [^/]+\/\d+\//.test(scan.version) &&
+        Date.now() - date > 86400000 &&
+        !scan.ready &&
+        !(await inspectStream(sample)),
+      "Expected a responding scanner with expired definitions blocking uploads",
+    );
+    console.warn(
+      "Standalone restricted: definitions expired, uploads quarantined. Full readiness check still required.",
+    );
+  } else {
+    ensure(
+      scan.ready && (await inspectStream(sample)),
+      "Scanner unavailable or definitions older than 24 hours",
+    );
+  }
   const languages = execFileSync("/usr/bin/tesseract", ["--list-langs"], {
     encoding: "utf8",
   }).split(/\s+/);

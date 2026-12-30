@@ -208,6 +208,7 @@ const image = sharp({
 const pdf = await doc.save(),
   jpg = await image.jpeg().toBuffer(),
   png = await image.png().toBuffer();
+const quarantine = process.argv[2] === "--expect-quarantine";
 async function draft(bad, number) {
   const id = randomUUID(),
     form = new FormData();
@@ -236,11 +237,31 @@ async function draft(bad, number) {
   const staged = await call("drafts", pic, form);
   assert.deepEqual(
     staged.files.map((f) => f.scan),
-    bad ? ["QUARANTINED"] : ["CLEAN", "CLEAN", "CLEAN"],
+    bad
+      ? ["QUARANTINED"]
+      : quarantine
+        ? Array(3).fill("QUARANTINED")
+        : ["CLEAN", "CLEAN", "CLEAN"],
   );
-  return call("submit", pic, { id, version: 1 }, bad ? 422 : 201, id);
+  return call(
+    "submit",
+    pic,
+    { id, version: 1 },
+    bad || quarantine ? 422 : 201,
+    id,
+  );
 }
 await draft(true, "BROKEN");
+if (quarantine) {
+  await draft(false, "QUARANTINE");
+  assert.deepEqual(await call("admin/proposals", "ADMIN"), []);
+  await admin({ action: "REVOKE", id: sec });
+  await call("inbox", sec, undefined, 401);
+  console.log(
+    "Expired definitions: PDF, JPEG and PNG quarantined, submission blocked, no proposal created. Approval and mail tests deferred.",
+  );
+  process.exit(0);
+}
 const digest = (b) => createHash("sha256").update(b).digest("hex");
 for (const method of ["ELECTRONIC", "PAPER"])
   for (const outcome of ["APPROVED", "REJECTED", "REVISION_REQUIRED"]) {

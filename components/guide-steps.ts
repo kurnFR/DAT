@@ -138,28 +138,35 @@ export function guideSteps(route: Route, local: boolean): Step[] {
     "desk",
     "notes",
     "Tambahkan catatan tinjauan",
-    "Tinjau halaman asli, gunakan Stabilo bila perlu dan isi Catatan tinjauan. Klik Simpan draf dan periksa status penyimpanan. Jika bantuan AI tidak tersedia, periksa isi secara manual.",
+    "Klik Telusuri untuk berpindah antar sorotan otomatis. Cocokkan dengan buku asli, tambahkan Stabilo dan Catatan tinjauan bila perlu, lalu klik Simpan draf. Jika AI tidak tersedia, periksa secara manual.",
+  );
+  add(
+    secretary,
+    "desk",
+    "print",
+    "Cetak buku jika perlu",
+    "Untuk jalur kertas, klik ikon printer dan pilih Cetak di dialog peramban. DAT mencatat permintaan pertama meskipun dialog dibatalkan. Klik ikon lagi untuk mencetak ulang. Lewati langkah ini untuk jalur elektronik.",
   );
   add(
     secretary,
     "desk",
     "forward",
     "Teruskan ke Direktur",
-    "Di bagian Pemeriksaan Sekretaris, klik Teruskan ke Direktur. Contoh ini memakai keputusan elektronik. Jika memakai kertas, catat pencetakan setelah dokumen benar-benar dicetak.",
+    "Di bagian Pemeriksaan Sekretaris, klik Teruskan ke Direktur. Contoh ini memakai keputusan elektronik.",
   );
   add(
     secretary,
     "desk",
     "confirmForward",
     "Konfirmasi penerusan",
-    "Periksa kembali buku dan catatan. Klik Konfirmasi penerusan untuk mengunci catatan Sekretaris dan menampilkan proposal di Kotak masuk Direktur.",
+    "Periksa nomor dan revisi di dialog. Pilih Ya untuk mengunci catatan Sekretaris dan meneruskan proposal ke Kotak masuk Direktur. Pilih Tidak untuk kembali memeriksa buku.",
   );
   add(
     director,
     "inbox",
     "record",
     "Tinjau sebagai Direktur",
-    "Direktur masuk dengan akun pribadi, memilih proposal berstatus Ditinjau Direktur dan mengklik Buka buku PDF. Periksa isi buku serta catatan Sekretaris.",
+    "Direktur masuk dengan akun pribadi, memilih proposal berstatus Ditinjau Direktur dan mengklik Buka buku PDF. Periksa sorotan otomatis dan catatan Sekretaris dengan mencocokkannya ke buku asli.",
   );
   add(
     director,

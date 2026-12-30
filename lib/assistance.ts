@@ -1,3 +1,4 @@
+import { automaticHighlights } from "./highlights.ts";
 import { run, raster } from "./doc-tools.ts";
 export { raster } from "./doc-tools.ts";
 import { type DB, digest } from "./db.ts";
@@ -129,11 +130,7 @@ export async function analyze(
     a.filter((l) => !b.some((k) => k.quote === l.quote && k.page === l.page));
   const added = previous ? diff(now.lines, previous.lines) : [];
   const removed = previous ? diff(previous.lines, now.lines) : [];
-  const suggestions = (
-    previous
-      ? added
-      : now.lines.filter((l) => /unit|Rp |tanggal|klausul|total/i.test(l.quote))
-  ).slice(0, 6);
+  const suggestions = automaticHighlights(now.lines, added);
   return {
     status: "READY",
     model,

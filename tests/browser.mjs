@@ -56,6 +56,13 @@ try {
     await btn("Layar penuh").click();
     await btn("Keluar layar penuh").waitFor();
     if (file === "desktop") {
+      const automatic = page.locator(".folio rect[data-automatic]");
+      assert.equal(await automatic.count(), 1);
+      await page.getByLabel(/Sorotan otomatis/).uncheck();
+      assert.equal(await automatic.count(), 0);
+      await btn("Sorotan berikutnya").click();
+      await page.locator(".folio rect[data-focused]").waitFor();
+      assert.equal(await page.locator(".mark-row").count(), 0);
       await btn("Stabilo").click();
       const box = await page.locator(".folio svg").boundingBox();
       await page.mouse.move(box.x + 55, box.y + 120);
@@ -64,7 +71,10 @@ try {
       await page.mouse.up();
       await btn("Urungkan").click();
       await btn("Ulangi").click();
-      assert.equal(await page.locator(".folio rect").count(), 1);
+      assert.equal(
+        await page.locator(".folio rect:not([data-automatic])").count(),
+        1,
+      );
     }
     await btn("Keluar layar penuh").click();
     if (file === "desktop") {
@@ -78,7 +88,10 @@ try {
         await label("Catatan tinjauan").inputValue(),
         "Periksa kembali halaman pertama",
       );
-      assert.equal(await page.locator(".folio rect").count(), 1);
+      assert.equal(
+        await page.locator(".folio rect:not([data-automatic])").count(),
+        1,
+      );
     }
     await fit();
     const saved = page.waitForEvent("download");
@@ -165,9 +178,35 @@ try {
   assert.equal((await download).suggestedFilename(), "proposal.pdf");
   await reviewBook("desktop");
   await page.getByText("Hal. 1 · proposal.pdf").waitFor();
+  assert.equal(await btn("Cetak buku PDF").count(), 0);
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
   await btn("Teruskan ke Direktur").waitFor();
+  await btn("Cetak buku PDF").waitFor();
+  assert.equal(await btn("Konfirmasi sudah dicetak").count(), 0);
+  if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
+    // Exercise the real review API, without sending a job to a printer.
+    await page.waitForSelector(".print-book:enabled");
+    await page.locator(".print-frame").evaluate((frame) => {
+      if (frame.src !== document.querySelector(".viewer a[download]").href)
+        throw Error("Print target differs from the assembled PDF");
+      frame.contentWindow.print = () => {
+        frame.dataset.calls = String(Number(frame.dataset.calls || 0) + 1);
+      };
+    });
+    await btn("Cetak buku PDF").click();
+    await btn("Cetak ulang buku PDF").click();
+    assert.equal(
+      await page.locator(".print-frame").getAttribute("data-calls"),
+      "2",
+    );
+    await page.getByText("Jejak pemeriksaan").click();
+    assert.equal(await page.getByText(/Cetak diminta/).count(), 1);
+  } else {
+    await btn("Cetak buku PDF").click();
+    await page.getByText(/Aktifkan penampil PDF/).waitFor();
+    assert.equal(await btn("Cetak ulang buku PDF").count(), 0);
+  }
   await page.screenshot({ path: "test-results/secretary.png" });
   await page.getByText("Minta koreksi berkas").waitFor();
   await btn("Tutup").click();
@@ -247,7 +286,27 @@ try {
   await btn("Tanya asisten").click();
   await btn("Terapkan sorotan").click();
   await page.getByText("Draf tersimpan", { exact: true }).waitFor();
-  await btn("Teruskan ke Direktur").click();
+  const forward = btn("Teruskan ke Direktur");
+  const prompt = page.getByRole("alertdialog", {
+    name: "Teruskan ke Direktur?",
+  });
+  await forward.click();
+  await prompt.waitFor();
+  assert.equal(
+    await btn("Tidak").evaluate((el) => el === document.activeElement),
+    true,
+  );
+  await btn("Tidak").click();
+  await prompt.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    () => document.activeElement?.textContent === "Teruskan ke Direktur",
+  );
+  await forward.click();
+  await prompt.waitFor();
+  await page.keyboard.press("Escape");
+  await prompt.waitFor({ state: "hidden" });
+  await forward.click();
+  await prompt.waitFor();
   // Simulate an inbox response that was authorized before logout but arrives afterwards.
   const delayed = Promise.withResolvers();
   const fetched = Promise.withResolvers();
@@ -261,7 +320,7 @@ try {
     },
     { times: 1 },
   );
-  await btn("Konfirmasi penerusan").click();
+  await prompt.getByRole("button", { name: "Ya", exact: true }).click();
   await page.getByText("Buku diteruskan ke Direktur.").waitFor();
   await fetched.promise;
   await btn("Keluar").click();

@@ -2,6 +2,8 @@
 
 Draft for the owners in [PRD §6.4](../DAT_MASTER_PRD.md#64-decision-register) · 29 December 2026 · **Live traffic blocked**
 
+Follow the [DAT release lifecycle](RELEASE-LIFECYCLE.md) for the transition from paired local releases to separately authorized production deployments. The local release commands must never target production.
+
 The [server installation](SERVER.md) runs G1–G5 with synthetic data. The [configuration template](../deploy/production.example.json) is an inventory for a future live deployment. No application code consumes it yet. Empty references identify missing decisions, secret locations or services. Keep the completed copy, tenant details, addresses, evidence and keys in controlled storage outside Git. Never copy pilot identities, passwords, signing keys, sample records, volumes or delivery queues into production.
 
 The [standalone test server](STANDALONE.md) runs a separate manual workflow at 127.0.0.1 on port 3210. It uses local accounts with authenticator codes, updated ClamAV definitions, CPU OCR and manual release. A restricted SMTP test mailbox captures messages addressed only to test aliases. The worker checks access before sending and retries temporary failures. Corporate delivery remains disabled. This installation cannot authorize production or accept CORE traffic.

@@ -28,6 +28,14 @@ test("03A access, scoped OCR questions, anchored edits and immutable correction 
   const state = (await command(c, sec, "OPEN")).value;
   assert.equal(state.ai.status, "READY");
   assert.equal(state.ai.previous, null);
+  // Tesseract can insert a space after the J with the fallback PDF font.
+  for (const match of [/12000000/, /12 J\s*anuari 2027/, /14 hari/]) {
+    assert.ok(
+      state.ai.suggestions.some((line: { quote: string }) =>
+        match.test(line.quote),
+      ),
+    );
+  }
   assert.ok(state.opened.length);
   const hit = (await command(c, sec, "ASK", { question: "sorot Total" })).value;
   assert.match(hit.preview.quote, /12000000/);
@@ -51,6 +59,12 @@ test("03A access, scoped OCR questions, anchored edits and immutable correction 
   assert.equal((await save(1, [{ ...mark, color: "red" }])).status, 200);
   assert.equal((await save(2, [])).status, 200);
   assert.equal(await count("review_layers", c), 3);
+  const reopened = (await command(c, sec, "OPEN")).value;
+  assert.ok(
+    !reopened.ai.suggestions.some(
+      (line: { quote: string }) => line.quote === quote,
+    ),
+  );
   assert.equal(
     (await command(c, sec, "ASK", { question: "Setujui proposal" })).status,
     403,
@@ -92,12 +106,23 @@ test("03A access, scoped OCR questions, anchored edits and immutable correction 
   const replacement = await create(4, c);
   const comparison = (await command(replacement, sec, "OPEN")).value.ai;
   assert.equal(comparison.previous.revision, c.revision);
-  for (const expected of [/14000000/, /18 Januari/, /30 hari/])
+  for (const expected of [/14000000/, /18 J\s*anuari 2027/, /30 hari/])
     assert.ok(
       comparison.added.some((s: { quote: string }) => expected.test(s.quote)),
       JSON.stringify(comparison.added),
     );
   assert.equal((await command(c, sec, "OPEN")).status, 409);
+});
+
+test("03A Secretary and Director see automatic highlights without a draft or decision", async () => {
+  const c = await create(3);
+  const initial = (await command(c, sec, "OPEN")).value;
+  assert.ok(initial.ai.suggestions.length >= 3);
+  await forward(c);
+  const received = (await command(c, director, "OPEN")).value;
+  assert.deepEqual(received.ai.suggestions, initial.ai.suggestions);
+  assert.equal(await count("review_layers", c), 0);
+  assert.equal(await count("director_decisions", c), 0);
 });
 
 test("03B signature, draft and Back never decide. Race commits one outcome and one alert", async () => {

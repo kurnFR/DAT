@@ -9,7 +9,19 @@ check() {
     test "$(docker inspect --format '{{.State.Health.Status}}' "$(compose ps -q "$service")")" = healthy ||
       { echo "$service unhealthy" >&2; return 1; }
   done
-  compose exec -T web node scripts/standalone-check.ts
+  if [[ ${1:-} == --expect-quarantine ]]; then
+    compose exec -T clam sh -ec 'grep -q "^State:.*T (stopped)" "/proc/$(pidof freshclam)/status"'
+    if compose exec -T web grep -q -- --expect-quarantine scripts/standalone-check.ts; then
+      compose exec -T web node scripts/standalone-check.ts --expect-quarantine
+    else
+      # First upgrade from an image without the restricted application check.
+      [[ $(docker inspect -f '{{.Image}}' "$(compose ps -q web)") == "$(docker image inspect -f '{{.Id}}' dat-standalone:local)" ]] || return 1
+      compose run --rm --no-deps -T -v "$PWD/scripts/standalone-check.ts:/srv/dat/scripts/standalone-check.ts:ro" \
+        web node scripts/standalone-check.ts --expect-quarantine
+    fi
+  else
+    compose exec -T web node scripts/standalone-check.ts
+  fi
   curl --fail --silent --show-error --max-time 8 http://127.0.0.1:3210/api/health
   echo
 }
@@ -23,7 +35,12 @@ case ${1:-} in
     compose up -d --wait --wait-timeout 100 web worker
     check
     ;;
-  check) compose ps; check ;;
+  check) compose ps; check "${2:-}" ;;
+  pause-updates|resume-updates)
+    signal=STOP
+    if [[ $1 == resume-updates ]]; then signal=CONT; fi
+    compose exec -T clam sh -ec 'pid=$(pidof freshclam); test -n "$pid"; kill -"$1" "$pid"; grep "^State:" "/proc/$pid/status"; clamdcheck.sh' sh "$signal"
+    ;;
   bootstrap)
     compose run --rm --no-deps -T setup node scripts/bootstrap.ts
     ;;
@@ -44,6 +61,6 @@ case ${1:-} in
     ;;
   stop) compose stop worker web mailbox clam db ;;
   backup) exec deploy/server/backup --standalone ;;
-  test) exec deploy/standalone/test ;;
-  *) echo "Usage: $0 up|check|bootstrap|reset-admin|test|backup|schedule|stop" >&2; exit 2 ;;
+  test) exec deploy/standalone/test "${2:-}" ;;
+  *) echo "Usage: $0 up|check|bootstrap|reset-admin|test|backup|schedule|stop|pause-updates|resume-updates" >&2; exit 2 ;;
 esac

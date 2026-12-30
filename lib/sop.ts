@@ -1,3 +1,4 @@
+import { automaticHighlights } from "./highlights.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { type DB } from "./db.ts";
@@ -109,16 +110,21 @@ export function applyRules(ai: Analysis, rules: Rule[]): Analysis {
       matches: r.kind === "EXCLUDE" ? [] : found.slice(0, 6),
     };
   });
+  const added = ai.added.filter(allowed);
   // The OCR cache stays unchanged. Only permitted evidence reaches the assistant and the UI.
   return {
     ...ai,
     lines,
     findings,
-    added: ai.added.filter(allowed),
+    added,
     removed: ai.removed.filter(allowed),
     previous: ai.previous
       ? { ...ai.previous, lines: ai.previous.lines.filter(allowed) }
       : null,
-    suggestions: [],
+    suggestions: automaticHighlights(
+      lines,
+      added,
+      findings.flatMap((rule) => rule.matches),
+    ),
   };
 }

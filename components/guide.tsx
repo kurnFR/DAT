@@ -34,7 +34,7 @@ export function inboxHint(role: string, canUpload: boolean) {
   if (role === "DIRECTOR")
     return "Proposal muncul setelah Sekretaris mengonfirmasi penerusan. Pilih proposal lalu buka buku PDF untuk memberikan keputusan.";
   if (role === "RECORDER")
-    return "Pencatatan keputusan kertas memerlukan konfirmasi cetak dari Sekretaris dan dokumen keputusan yang sudah kembali.";
+    return "Pencatatan keputusan kertas memerlukan permintaan cetak dari Sekretaris dan dokumen keputusan yang sudah kembali.";
   if (role === "CONTROL")
     return "Proposal yang disetujui Direktur akan muncul di sini untuk pemeriksaan bukti.";
   return "Ikuti perjalanan proposal dari pengajuan hingga hasilnya tersedia.";

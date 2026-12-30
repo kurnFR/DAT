@@ -1,3 +1,4 @@
+import { anchor, lineAnchor } from "./highlights.ts";
 import { plan } from "./policy.ts";
 import { z } from "zod";
 import { activeRules, applyRules } from "./sop.ts";
@@ -217,6 +218,22 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
   switch (cmd.action) {
     case "OPEN": {
       const ai = secretary || director ? await analysis() : null;
+      // A saved highlight owns its location, even after a reviewer deletes it.
+      // Only consult layers this viewer can see, never another Secretary's draft.
+      if (ai?.suggestions.length && visible.length) {
+        const { rows } = await db.query(
+          `SELECT DISTINCT mark->>'page' AS page, mark#>>'{points,0,0}' AS x, mark#>>'{points,0,1}' AS y
+             FROM review_layers l CROSS JOIN LATERAL jsonb_array_elements(l.marks) mark
+            WHERE l.revision=$1 AND l.book_hash=$2 AND l.actor=ANY($3::text[]) AND mark->>'kind'='AI'`,
+          [revision, bookHash, visible.map((l) => l.actor)],
+        );
+        const handled = new Set(
+          rows.map((r) => anchor(Number(r.page), Number(r.x), Number(r.y))),
+        );
+        ai.suggestions = ai.suggestions.filter(
+          (line) => !handled.has(lineAnchor(line)),
+        );
+      }
       const opened = (
         await db.query(
           "SELECT actor,first_requested_at FROM book_access WHERE revision=$1 ORDER BY first_requested_at",

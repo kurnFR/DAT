@@ -6,6 +6,8 @@ DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang
 
 ## Rilis bersama demo dan standalone
 
+Baca [siklus pengembangan, UAT dan rilis DAT](docs/RELEASE-LIFECYCLE.md) dan [petunjuk untuk agen AI](AGENTS.md). Kedua instalasi lokal saat ini diperbarui bersama. Setelah Direktur mulai menggunakan DAT secara resmi, akun demo tetap tersedia untuk pengembangan, pengujian fitur, UAT dan pelatihan. Setiap pembaruan produksi memerlukan persetujuan tersendiri.
+
 Gunakan [panduan rilis bersama](docs/RELEASE.md) untuk memperbarui aplikasi lokal. Saat kedua web aktif, satu perintah `deploy/release` membangun aplikasi sekali dan memperbarui demo lalu standalone setelah pemeriksaan berhasil. Periksa kesamaan versi dengan `deploy/release check`. Data, akun, hak akses dan SOP tetap terpisah.
 
 ## Uji mandiri di server

@@ -1,4 +1,6 @@
 "use client";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ForwardPrompt } from "./forward-prompt";
 import { Correction } from "./correction";
 import { useStandalone } from "./environment";
 import {
@@ -9,6 +11,15 @@ import {
   type PointerEvent,
 } from "react";
 import {
+  Printer,
+  ClipboardCheck,
+  Download,
+  Paperclip,
+  FileText,
+  Image as ImageIcon,
+  CircleCheck,
+  Sparkles,
+  SquarePen,
   Plus,
   Minus,
   Maximize,
@@ -26,6 +37,7 @@ import {
   FileCheck2,
 } from "lucide-react";
 import { api, date, errorText, label, type Detail } from "../lib/client";
+import { lineAnchor } from "../lib/highlights";
 import type { Analysis, Snippet } from "../lib/assistance";
 
 const palette = {
@@ -98,7 +110,7 @@ type Answer = {
 };
 const events: Record<string, string> = {
   RECEIVED: "Diterima",
-  PRINTED: "Cetak dikonfirmasi",
+  PRINTED: "Cetak diminta",
   FORWARDED: "Diteruskan",
   DECIDED: "Diputuskan",
   REVOKED: "Dicabut",
@@ -113,19 +125,29 @@ const aiMark = (s: Snippet, color: Color): Mark => ({
     [s.x + s.w, s.y + s.h],
   ],
 });
-function Ink({ mark }: { mark: Mark }) {
+function Ink({
+  mark,
+  automatic,
+  focused,
+}: {
+  mark: Mark;
+  automatic?: boolean;
+  focused?: boolean;
+}) {
   const { points, color, kind } = mark;
   const [x, y] = points[0],
     [u, v] = points.at(-1)!;
   if (kind === "AI" || kind === "HIGHLIGHT")
     return (
       <rect
+        data-automatic={automatic || undefined}
+        data-focused={focused || undefined}
         x={Math.min(x, u) * 1000}
         y={Math.min(y, v) * 1415}
         width={Math.abs(x - u) * 1000}
         height={Math.max(12, Math.abs(y - v) * 1415)}
         fill={palette[color]}
-        opacity={0.33}
+        fillOpacity={automatic ? 0.44 : 0.33}
       />
     );
   const path = kind === "STRIKE" ? [points[0], points.at(-1)!] : points;
@@ -203,6 +225,9 @@ export function Workspace({
 }) {
   const localMode = useStandalone();
   const viewer = useRef<HTMLDivElement>(null);
+  const printFrame = useRef<HTMLIFrameElement>(null);
+  const [printReady, setPrintReady] = useState(false);
+  const pdfViewer = navigator.pdfViewerEnabled !== false;
   const scroller = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
   const [checked, setChecked] = useState(false),
@@ -230,7 +255,9 @@ export function Workspace({
     return { page: 1, zoom: 100 };
   });
   const [zoom, setZoom] = useState<number>(start.zoom);
-  const [showSop, setShowSop] = useState(true);
+  const [showHighlights, setShowHighlights] = useState(true);
+  const [focusLine, setFocusLine] = useState<Snippet>();
+  const [handled, setHandled] = useState<Set<string>>(() => new Set());
   const [state, setState] = useState<State>(),
     [page, setPage] = useState<number>(start.page),
     [image, setImage] = useState(""),
@@ -343,6 +370,14 @@ export function Workspace({
       if (url) URL.revokeObjectURL(url);
     };
   }, [page]);
+  useEffect(() => {
+    if (!focusLine || !loaded || focusLine.page !== page || !showHighlights)
+      return;
+    scroller.current
+      ?.querySelector("[data-focused]")
+      ?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [focusLine, page, loaded, showHighlights]);
+
   function save(): Promise<boolean> {
     if (pending.current) return pending.current;
     if (!dirty) return Promise.resolve(true);
@@ -417,6 +452,7 @@ export function Workspace({
   }
   const suggest = (s: Snippet) => {
     setPage(s.page);
+    setFocusLine(undefined);
     setTarget(s);
   };
   const secret = user.role === "SECRETARY",
@@ -431,26 +467,45 @@ export function Workspace({
   const printed = state.actions.some((a) => a.event === "PRINTED"),
     received = state.actions.some((a) => a.event === "RECEIVED");
   const blocked = busy || saving;
+  async function printBook() {
+    const pdf = printFrame.current?.contentWindow;
+    if (!pdf || !printReady) {
+      setError(
+        "Aktifkan penampil PDF di peramban atau buka buku di peramban lain untuk mencetak.",
+      );
+      return;
+    }
+    // Print the hash-checked PDF, never the DAT page or the current raster.
+    // Browsers cannot distinguish closing the preview from physical output.
+    try {
+      pdf.print();
+    } catch {
+      setError(
+        "Dialog cetak tidak dapat dibuka. Periksa pengaturan PDF di peramban.",
+      );
+      return;
+    }
+    if (printed) return;
+    try {
+      await send("PRINTED", { confirmed: true });
+    } catch (e) {
+      setError("Permintaan cetak belum tercatat. " + errorText(e));
+      return;
+    }
+    // Only update the audit trail. A refresh of the whole workspace would
+    // replace notes or annotations made while the request was in flight.
+    const { actions } = await send<State>("OPEN");
+    setState((current) => current && { ...current, actions });
+  }
   const readOnly = state.layers.filter((l) => l.actor !== user.id);
-  const hints = [
-    ...new Map(
-      ai?.findings
-        ?.flatMap((rule) => rule.matches)
-        .map((s) => [s.page + "-" + s.x + "-" + s.y, s]),
-    ).values(),
-  ];
-  const previews = showSop
-    ? hints
-        .filter(
-          (s) =>
-            s.page === page &&
-            !(s.page === target?.page && s.y === target.y) &&
-            !marks.some((m) => m.page === s.page && m.quote === s.quote),
-        )
-        .map((s) => aiMark(s, "gold"))
-    : [];
+  const hints = (ai?.suggestions ?? []).filter(
+    (s) => !handled.has(lineAnchor(s)),
+  );
+  const sopLines = new Set(
+    ai?.findings?.flatMap((rule) => rule.matches.map(lineAnchor)),
+  );
+  const focused = focusLine?.page === page ? hints.indexOf(focusLine) : -1;
   const active = [
-    ...previews,
     ...readOnly.flatMap((l) => l.marks),
     ...marks,
     ...(stroke ? [stroke] : []),
@@ -527,7 +582,7 @@ export function Workspace({
             onClick={() => setDownloaded(true)}
             download={label(item) + "-r" + item.revision_no + ".pdf"}
           >
-            Unduh buku PDF
+            <Download /> Unduh buku PDF
           </a>
         </div>
         {editable && (
@@ -659,6 +714,18 @@ export function Workspace({
                     setStroke(undefined);
                   }}
                 >
+                  {showHighlights &&
+                    hints.map((s, i) =>
+                      s.page === page &&
+                      (!target || lineAnchor(s) !== lineAnchor(target)) ? (
+                        <Ink
+                          key={lineAnchor(s)}
+                          mark={aiMark(s, "gold")}
+                          automatic
+                          focused={i === focused}
+                        />
+                      ) : null,
+                    )}
                   {active
                     .filter((m) => m.page === page)
                     .map((m, i) => (
@@ -677,14 +744,33 @@ export function Workspace({
         </div>
         {full && error && <p role="alert">{error}</p>}
         {!!hints.length && (
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={showSop}
-              onChange={(e) => setShowSop(e.target.checked)}
-            />
-            Tampilkan sorotan SOP sementara
-          </label>
+          <div className="auto-highlights">
+            <label>
+              <input
+                type="checkbox"
+                checked={showHighlights}
+                onChange={(e) => {
+                  setShowHighlights(e.target.checked);
+                  setFocusLine(undefined);
+                }}
+              />
+              Sorotan otomatis ({hints.length})
+            </label>
+            <button
+              type="button"
+              aria-label="Sorotan berikutnya"
+              onClick={() => {
+                const next = hints[(focused + 1) % hints.length];
+                setTarget(undefined);
+                setShowHighlights(true);
+                setPage(next.page);
+                setFocusLine(next);
+              }}
+            >
+              {focused < 0 ? "Telusuri" : focused + 1 + " / " + hints.length}
+              <ChevronRight />
+            </button>
+          </div>
         )}
         {editable && (
           <p className="hint">
@@ -704,11 +790,45 @@ export function Workspace({
         {error && <p role="alert">{error}</p>}
         {secret && !data.outcome && (
           <section>
-            <h3>
-              {data.forwarded_at
-                ? "Diteruskan ke Direktur"
-                : "Pemeriksaan Sekretaris"}
-            </h3>
+            <div className="row justify-between review-heading">
+              <h3 className="row">
+                <ClipboardCheck />
+                {data.forwarded_at
+                  ? "Diteruskan ke Direktur"
+                  : "Pemeriksaan Sekretaris"}
+              </h3>
+              {state.verified && received && (
+                <>
+                  {pdfViewer && (
+                    <iframe
+                      ref={printFrame}
+                      className="print-frame"
+                      src={book.url}
+                      title="Buku PDF untuk dicetak"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      onLoad={() => setPrintReady(true)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="icon print-book"
+                    aria-label={
+                      printed ? "Cetak ulang buku PDF" : "Cetak buku PDF"
+                    }
+                    title={
+                      printed
+                        ? "Cetak ulang buku PDF"
+                        : "Cetak buku PDF · Permintaan otomatis tercatat"
+                    }
+                    disabled={blocked || (pdfViewer && !printReady)}
+                    onClick={() => perform(printBook)}
+                  >
+                    <Printer />
+                  </button>
+                </>
+              )}
+            </div>
             {!state.verified && (
               <>
                 <label className="row">
@@ -745,47 +865,62 @@ export function Workspace({
               </>
             )}
             {state.verified && !data.forwarded_at && (
-              <p role="status">Verifikasi Sekretaris tercatat.</p>
+              <p className="row verified" role="status">
+                <CircleCheck /> Verifikasi Sekretaris tercatat.
+              </p>
             )}
             {state.verified && !data.forwarded_at && (
-              <>
-                {!forward ? (
-                  <button
-                    className="primary"
-                    disabled={blocked}
-                    onClick={() => setForward(true)}
+              <Dialog.Root
+                open={forward}
+                onOpenChange={(open) => {
+                  if (busy) return;
+                  if (open) setError("");
+                  setForward(open);
+                }}
+              >
+                <Dialog.Trigger className="primary" disabled={blocked}>
+                  Teruskan ke Direktur
+                </Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="overlay forward-overlay" />
+                  <Dialog.Content
+                    role="alertdialog"
+                    className="forward-popup"
+                    onPointerDownOutside={(event) => event.preventDefault()}
                   >
-                    Teruskan ke Direktur
-                  </button>
-                ) : (
-                  <>
-                    <p>
-                      Periksa kelengkapan, koreksi dan bukti. Catatan akan
-                      dikunci. AI {ai?.status}.
-                    </p>
-                    <button
-                      className="primary"
-                      disabled={blocked}
-                      onClick={() =>
-                        perform(async () => {
-                          await send("FORWARD", {
-                            version: version.current,
-                            confirmed: true,
-                            aiStatus: ai?.status,
-                            policyVersion: ai?.policyVersion,
-                          });
-                          finish("Buku diteruskan ke Direktur.");
-                        })
-                      }
-                    >
-                      Konfirmasi penerusan
-                    </button>
-                    <button onClick={() => setForward(false)}>Batal</button>
-                  </>
-                )}
-              </>
+                    <ForwardPrompt
+                      reference={label(item) + " / Revisi " + item.revision_no}
+                      title={item.title}
+                      aiStatus={ai?.status}
+                    />
+                    {error && <p role="alert">{error}</p>}
+                    <div className="forward-actions">
+                      <Dialog.Close className="secondary" disabled={busy}>
+                        Tidak
+                      </Dialog.Close>
+                      <button
+                        className="primary"
+                        disabled={blocked}
+                        onClick={() =>
+                          perform(async () => {
+                            await send("FORWARD", {
+                              version: version.current,
+                              confirmed: true,
+                              aiStatus: ai?.status,
+                              policyVersion: ai?.policyVersion,
+                            });
+                            finish("Buku diteruskan ke Direktur.");
+                          })
+                        }
+                      >
+                        {busy ? "Mengirim…" : "Ya"}
+                      </button>
+                    </div>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
             )}
-            {!forward && !data.forwarded_at && (
+            {!data.forwarded_at && (
               <Correction
                 item={item}
                 busy={blocked}
@@ -800,26 +935,6 @@ export function Workspace({
                 }
               />
             )}
-            {state.verified && received && !printed && (
-              <details>
-                <summary>Catat cetak kertas</summary>
-                <p>
-                  Cetak PDF yang diunduh. Konfirmasi hanya setelah cetak
-                  selesai.
-                </p>
-                <button
-                  disabled={blocked}
-                  onClick={() =>
-                    perform(async () => {
-                      await send("PRINTED", { confirmed: true });
-                      await refresh();
-                    })
-                  }
-                >
-                  Konfirmasi sudah dicetak
-                </button>
-              </details>
-            )}
           </section>
         )}
         <details>
@@ -827,7 +942,10 @@ export function Workspace({
           {facts}
         </details>
         <section className="manifest">
-          <h3>Urutan lampiran</h3>
+          <h3 className="row">
+            <Paperclip />
+            Urutan lampiran
+          </h3>
           {book.ranges.map(([first, last], i) => (
             <button
               key={item.files[i].id}
@@ -837,6 +955,11 @@ export function Workspace({
                 viewer.current?.scrollIntoView({ block: "nearest" });
               }}
             >
+              {item.files[i].filename.toLowerCase().endsWith(".pdf") ? (
+                <FileText />
+              ) : (
+                <ImageIcon />
+              )}
               Hal. {first === last ? first : first + "–" + last} ·{" "}
               {item.files[i].filename}
             </button>
@@ -938,7 +1061,10 @@ export function Workspace({
         )}
         {editable && (
           <section>
-            <h3>Catatan tinjauan</h3>
+            <h3 className="row">
+              <SquarePen />
+              Catatan tinjauan
+            </h3>
             <textarea
               aria-label="Catatan tinjauan"
               placeholder="Tambahkan catatan…"
@@ -1001,14 +1127,21 @@ export function Workspace({
           ))}
         {ai && (
           <section>
-            <h3>Bantuan AI lokal</h3>
+            <h3 className="row">
+              <Sparkles />
+              Bantuan AI lokal
+            </h3>
+            {!!hints.length && (
+              <p className="hint">
+                Sorotan kuning otomatis membantu Sekretaris dan Direktur
+                menemukan poin penting. Cocokkan dengan dokumen asli. Pilih
+                kutipan lalu Terapkan sorotan untuk menyimpan tanda dalam
+                catatan.
+              </p>
+            )}
             {ai.findings && (
               <>
                 <strong>SOP pemeriksaan · {ai.findings.length} aturan</strong>
-                <p className="hint">
-                  Sorotan kuning hanya pratinjau. Periksa halaman asli dan pilih
-                  kutipan untuk menyimpan sorotan.
-                </p>
                 {ai.findings.map((r) => (
                   <div className="sop-entry" key={r.id}>
                     <strong>
@@ -1091,15 +1224,17 @@ export function Workspace({
                 {!ai.lines.length && (
                   <p>Bukti teks tidak cukup. Periksa gambar asli.</p>
                 )}
-                {ai.suggestions.map((l, i) => (
-                  <button
-                    key={i}
-                    className="suggestion"
-                    onClick={() => suggest(l)}
-                  >
-                    Hal. {l.page} · {l.quote}
-                  </button>
-                ))}
+                {hints
+                  .filter((l) => !sopLines.has(lineAnchor(l)))
+                  .map((l, i) => (
+                    <button
+                      key={i}
+                      className="suggestion"
+                      onClick={() => suggest(l)}
+                    >
+                      Hal. {l.page} · {l.quote}
+                    </button>
+                  ))}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1160,6 +1295,9 @@ export function Workspace({
                           target.quote.length > 300
                         }
                         onClick={() => {
+                          setHandled((old) =>
+                            new Set(old).add(lineAnchor(target)),
+                          );
                           update([...marks, aiMark(target, color)]);
                           setTarget(undefined);
                         }}
@@ -1184,7 +1322,7 @@ export function Workspace({
                 : "Keputusan Direktur"}
             </h3>
             {paper && !printed ? (
-              <p>Menunggu konfirmasi cetak Sekretaris.</p>
+              <p>Menunggu permintaan cetak dari Sekretaris.</p>
             ) : !decision ? (
               <>
                 {(Object.keys(outcomes) as (keyof typeof outcomes)[]).map(

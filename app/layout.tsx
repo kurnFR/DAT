@@ -8,6 +8,7 @@ import "./guide.css";
 import "./demo.css";
 import "./review.css";
 import "./interface.css";
+import "./shell.css";
 export const metadata = {
   title: "DAT · Kotak masuk proposal",
   description: "Ruang verifikasi proposal",

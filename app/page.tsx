@@ -386,9 +386,10 @@ export default function Home() {
   ];
   return (
     <>
-      <nav>
+      <nav className="workspace-nav" aria-label="Navigasi DAT">
         <div className="wrap row justify-between">
           <Logo />
+          <div className="sidebar-label">Ruang kerja</div>
           <div className="tabs row" role="group" aria-label="Ruang kerja">
             <Selection value={dashboard ? "dashboard" : tab} />
             {data.reporting && (
@@ -429,6 +430,7 @@ export default function Home() {
               onClick={() => settings(true)}
             >
               <Palette />
+              <span>Tampilan</span>
             </button>
             <span className="avatar">
               {user.name
@@ -450,6 +452,7 @@ export default function Home() {
               disabled={signingOut}
             >
               <LogOut />
+              <span>Keluar</span>
             </button>
           </div>
         </div>
@@ -562,7 +565,7 @@ export default function Home() {
                 )}
               </p>
             )}
-            <section className="panel">
+            <section className="panel messages">
               <div className="tools row">
                 <div className="search">
                   <Search />

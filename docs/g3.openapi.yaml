@@ -36,10 +36,10 @@ paths:
         OPEN returns analysis, active layers, action times, decision and evidence state.
         A shared Secretary layer must belong to the Secretary who forwarded this revision. Other drafts remain private.
         PAGE renders the requested page. ASK returns excerpts or an abstention.
-        SAVE appends the next layer version. RECEIVED and PRINTED confirm actions.
+        SAVE appends the next layer version. RECEIVED records receipt. PRINTED records the first print request for a revision, including a dismissed dialog. It does not attest physical output.
         FORWARD freezes the manifest after acknowledgment of the current AI status.
         DECIDE requires MFA and a matching version. PAPER requires returned=true,
-        a prior print confirmation and optionally a base64 synthetic PDF scan.
+        a prior print request and optionally a base64 synthetic PDF scan.
         ELECTRONIC excludes paper fields. Approval requests stamping after commit.
         FINAL returns the PDF. RETRY_STAMP reuses the decision. REVOKE requires
         the CONTROL role, a current approval and an explicit reason.

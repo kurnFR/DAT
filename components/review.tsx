@@ -184,7 +184,7 @@ export function Review({
                       (
                         {
                           RECEIVED: "Diterima",
-                          PRINTED: "Dicetak",
+                          PRINTED: "Cetak diminta",
                           FORWARDED: "Diteruskan",
                           DECIDED: "Diputuskan",
                           REVOKED: "Dicabut",

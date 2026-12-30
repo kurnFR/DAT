@@ -62,7 +62,9 @@ try {
       .getBoundingClientRect();
     return (
       Math.abs(marker.left - button.left) < 1 &&
-      Math.abs(marker.right - button.right) < 1
+      Math.abs(marker.right - button.right) < 1 &&
+      Math.abs(marker.top - button.top) < 1 &&
+      Math.abs(marker.bottom - button.bottom) < 1
     );
   };
   await page.goto(url);

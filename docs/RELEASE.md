@@ -1,5 +1,7 @@
 # Rilis bersama DAT lokal
 
+**Khusus dua instalasi uji lokal.** Pemilik proyek menyetujui rilis bersama pada fase ini. Ikuti [siklus pengembangan dan UAT](RELEASE-LIFECYCLE.md) untuk transisi ke produksi. Jangan memasukkan target produksi ke perintah lokal di bawah.
+
 Buka [demo di 3200](http://127.0.0.1:3200) pada server dan pilih **Komersial A → Sekretaris** untuk membuka 12 proposal latihan. Klik **Ganti peran** untuk mengakhiri sesi dan mencoba akun lain, misalnya **Direktur** setelah proposal diteruskan. **Operasional B** memiliki kotak masuk terpisah. Transaksi tersimpan di demo bersama. Tombol **Panduan interaktif** di halaman pemilihan peran menjalankan simulasi di peramban tanpa mengubah proposal.
 
 Gunakan demo untuk latihan. [DAT mandiri di 3210](STANDALONE.md) mulai tanpa akun, departemen, SOP contoh atau proposal. Jalankan aktivasi ADMIN hanya saat siap mengatur akses. Akses LAN dan produksi tetap terpisah.
@@ -34,6 +36,16 @@ Ketika kedua web sedang berjalan, `deploy/server/dat up` dan `deploy/standalone/
 3. Sebelum penggantian, aplikasi baru memeriksa setiap skema dalam transaksi hanya baca. Pengujian alur standalone memakai database dan akun sementara. Setiap instalasi dicadangkan secara terpisah dan hasil pemulihannya diperiksa.
 4. Demo diperbarui dahulu. Setelah pemeriksaan berhasil, standalone diperbarui dengan image yang identik. Pemeriksaan memvalidasi identitas image web dan pekerja, mode API serta mode halaman.
 5. Jika pembaruan gagal sesudah penggantian dimulai, skrip mencoba mengembalikan image aplikasi sebelumnya dari masing-masing instalasi. Periksa hasil dan status layanan. Pemulihan aplikasi tidak menghapus transaksi pengguna.
+
+### Saat pembaruan antivirus dijeda sementara
+
+Untuk uji lokal, `deploy/standalone/dat pause-updates` menjeda proses FreshClam di kontainer DAT yang sedang berjalan. Mesin ClamAV tetap aktif. Jeda berakhir saat proses dilanjutkan atau kontainer pemindai dimulai ulang. Lakukan rilis melalui `deploy/release` supaya kedua instalasi memakai image yang sama. Perintah ini hanya mengganti layanan web dan pekerja.
+
+Jika FreshClam sedang dijeda dan definisi telah berumur lebih dari 24 jam, rilis bersama memeriksa bahwa ClamAV masih menjawab dengan versi bertanggal valid dan pemindaian menolak berkas. Pengujian pada database sementara memeriksa akun, peran, SOP, karantina PDF, JPEG dan PNG, penolakan pengajuan serta tidak adanya proposal baru. Rilis berhenti bila pemindai tidak merespons atau berkas tersebut lolos. Pengujian lengkap persetujuan serta email ditunda sampai pemindaian pulih.
+
+Dalam kondisi itu `deploy/release check` menampilkan peringatan dan memeriksa kesamaan versi. Pemeriksaan penuh `deploy/standalone/dat check` tetap gagal sampai definisi kembali mutakhir. Pengguna dapat mencoba alur dengan data latihan di demo. Unggah ulang dokumen uji di standalone setelah layanan pulih.
+
+Sesudah IT memulihkan akses pembaruan, jalankan `deploy/standalone/dat resume-updates`. Setelah definisi diperbarui, jalankan `deploy/standalone/dat check`, `deploy/standalone/dat test` dan `deploy/release check`. Jalankan pengujian lengkap secara eksplisit walaupun image belum berubah.
 
 ### Perubahan skema atau kegagalan
 

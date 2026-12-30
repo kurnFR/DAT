@@ -13,7 +13,7 @@ import {
   Printer,
   ScanSearch,
   ShieldCheck,
-  Lightbulb,
+  Info,
 } from "lucide-react";
 import { demoRoles } from "../lib/demo-accounts";
 import { api, errorText } from "../lib/client";
@@ -75,27 +75,23 @@ export function DemoPicker({
   }
   return (
     <div className="demo-picker">
-      <nav>
-        <div className="wrap row justify-between">
+      <main className="demo-layout">
+        <div className="demo-heading">
           <div className="brand row">
             <span>
               <Layers />
             </span>
             DAT
+            <span className="demo-badge">Demo lokal</span>
           </div>
-          <span className="demo-badge row">
-            <span className="dot" />
-            Demo lokal
-          </span>
+          <div className="demo-intro">
+            <p>Director Approval Tracker</p>
+            <h1>Pilih peran demo</h1>
+            <p>Pilih departemen dan peran untuk masuk tanpa kata sandi.</p>
+          </div>
           <GuideButton role="PREVIEW" />
         </div>
-      </nav>
-      <main className="wrap">
-        <div className="demo-heading row justify-between">
-          <div>
-            <h1>Pilih peran demo</h1>
-            <p>Buka ruang kerja tanpa kata sandi.</p>
-          </div>
+        <section className="demo-directory" aria-label="Akun demo">
           <div
             className="demo-teams row"
             role="group"
@@ -117,55 +113,54 @@ export function DemoPicker({
               </button>
             ))}
           </div>
-        </div>
-        <div className="demo-tip row" aria-live="polite">
-          <Lightbulb />
-          <span>
-            {team === "A" ? (
-              <>
-                Pilih <strong>Sekretaris</strong> untuk 12 proposal latihan.
-              </>
-            ) : (
-              "Coba alur di departemen terpisah."
-            )}
-          </span>
-        </div>
-        {(notice || error) && <p role="alert">{notice || error}</p>}
-        <div className="demo-roles">
-          {demoRoles.map((name) => {
-            const [Icon, title, description] = options[name];
-            const id = name + "-" + team;
-            return (
-              <button
-                className="demo-role"
-                key={name}
-                disabled={!!pending}
-                aria-busy={pending === id}
-                data-account={id}
-                aria-label={title + " · " + id}
-                onClick={() => void choose(id)}
-              >
-                <span className="demo-symbol">
-                  <Icon />
-                </span>
-                <span>
-                  <strong>{title}</strong>
+          <div className="demo-tip row" aria-live="polite">
+            <Info />
+            <span>
+              {team === "A" ? (
+                <>
+                  Pilih <strong>Sekretaris</strong> untuk 12 proposal latihan.
+                </>
+              ) : (
+                "Coba alur di departemen terpisah."
+              )}
+            </span>
+          </div>
+          {(notice || error) && <p role="alert">{notice || error}</p>}
+          <div className="demo-roles">
+            {demoRoles.map((name) => {
+              const [Icon, title, description] = options[name];
+              const id = name + "-" + team;
+              return (
+                <button
+                  className="demo-role"
+                  key={name}
+                  disabled={!!pending}
+                  aria-busy={pending === id}
+                  data-account={id}
+                  aria-label={title + " · " + id}
+                  onClick={() => void choose(id)}
+                >
+                  <span className="demo-symbol">
+                    <Icon />
+                  </span>
+                  <span>
+                    <strong>{title}</strong>
+                    <span className="demo-desc">{description}</span>
+                  </span>
                   <small key={id}>{id}</small>
-                  <span className="demo-desc">{description}</span>
-                </span>
-                {pending === id ? (
-                  <LoaderCircle className="animate-spin" />
-                ) : (
-                  <ChevronRight />
-                )}
-              </button>
-            );
-          })}
-        </div>
+                  {pending === id ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <ChevronRight />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
         <p className="demo-note">
-          Gunakan <strong>Ganti peran</strong> untuk mencoba akun lain.
-          Perubahan proposal tersimpan di demo dan dapat dilihat pengguna demo
-          lain.
+          Klik <strong>Ganti peran</strong> untuk beralih akun. Perubahan
+          proposal terlihat oleh pengguna demo lainnya.
         </p>
       </main>
     </div>

@@ -1,9 +1,9 @@
 :root,
 [data-theme="Corporate"] {
-  --brand: #102841;
-  --accent: #006e63;
+  --brand: #173781;
+  --accent: #075ccc;
   --surface: #fff;
-  --muted: #f4f6f9;
+  --muted: #f4f5f8;
   --secondary: #5874c3;
 }
 [data-theme="Midnight"] {
@@ -55,13 +55,13 @@
 }
 :root[data-dark="true"] {
   color-scheme: dark;
-  --surface: #162536;
-  --ink: #edf5ff;
-  --muted: #0d1927;
-  --line: #364a60;
-  --sub: #bccee1;
+  --surface: #23252a;
+  --ink: #f6f7fa;
+  --muted: #141518;
+  --line: #393c43;
+  --sub: #b3b7c1;
   --soft: #153e39;
-  --accent: #74e4c9;
+  --accent: #81baff;
   --secondary: #a7b6ff;
 }
 :root[data-dark="true"]:is([data-theme="Ocean"], [data-theme="Midnight"]) {
@@ -95,12 +95,10 @@ body {
 :root[data-dark="true"]
   :is(
     .panel,
-    .stat,
     .sheet,
     .sheet header,
     .secondary,
     .book,
-    .desk,
     .desk section,
     .draft,
     .sheet .file,
@@ -117,19 +115,7 @@ body {
   border-color: var(--line);
 }
 :root[data-dark="true"]
-  :is(
-    .head,
-    .time,
-    .owner,
-    .source,
-    .go,
-    .record:hover,
-    .secondary:hover,
-    .draft:hover,
-    .sheet a:hover,
-    .sheet:has(.desk),
-    .sheet:has(.desk) header
-  ) {
+  :is(.record:hover, .secondary:hover, .draft:hover, .sheet a:hover) {
   color: var(--sub);
   background: var(--muted);
 }

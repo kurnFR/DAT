@@ -6,6 +6,7 @@ import {
   Download,
   FileCheck2,
   FileText,
+  Printer,
   RefreshCw,
   Send,
   Highlighter,
@@ -14,6 +15,7 @@ import { type Item, label } from "../lib/client";
 import { ProposalFields } from "./editor";
 import { ProposalFacts, Status } from "./review";
 import { NewProposal, ProposalRow } from "./proposal-row";
+import { ForwardPrompt } from "./forward-prompt";
 import { outcomes } from "./workspace";
 import { type Route, type guideSteps } from "./guide-steps";
 
@@ -55,10 +57,14 @@ function PageSample() {
       <small>CONTOH · HALAMAN 1 / 1</small>
       <h3>DAT / PROGRAM ETALASE</h3>
       <p>
-        Total <mark>Rp12.000.000</mark>
+        <mark>Total Rp12.000.000</mark>
       </p>
-      <p>Tanggal 12 Januari 2027</p>
-      <p>Klausul pembayaran 14 hari</p>
+      <p>
+        <mark>Tanggal 12 Januari 2027</mark>
+      </p>
+      <p>
+        <mark>Klausul pembayaran 14 hari</mark>
+      </p>
     </div>
   );
 }
@@ -96,6 +102,25 @@ function Scene({ step, route }: { step: Step; route: Route }) {
       1. {local ? "contoh-proposal.pdf" : "kontrak-1.pdf"}
     </div>
   );
+  if (target === "confirmForward")
+    return (
+      <div className="forward-preview">
+        <div className="forward-popup">
+          <ForwardPrompt
+            preview
+            reference={label(item) + " / Revisi 0"}
+            title={item.title}
+            aiStatus="READY"
+          />
+          <div className="forward-actions">
+            <button className="secondary">Tidak</button>
+            <button className="primary" data-guide="confirmForward">
+              Ya
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   if (stage === "inbox" || stage === "verified")
     return (
       <div className="guide-inbox">
@@ -235,6 +260,13 @@ function Scene({ step, route }: { step: Step; route: Route }) {
             Stabilo
           </div>
           <PageSample />
+          <div className="auto-highlights">
+            <label>
+              <input type="checkbox" checked readOnly />
+              Sorotan otomatis (3)
+            </label>
+            <button>Telusuri</button>
+          </div>
           <section data-guide="notes" className="guide-box">
             <h3>{director ? "Catatan Sekretaris" : "Catatan tinjauan"}</h3>
             {director ? (
@@ -249,7 +281,20 @@ function Scene({ step, route }: { step: Step; route: Route }) {
               </>
             )}
           </section>
-          <h3>{director ? "Keputusan Direktur" : "Pemeriksaan Sekretaris"}</h3>
+          <div className="row justify-between review-heading">
+            <h3>
+              {director ? "Keputusan Direktur" : "Pemeriksaan Sekretaris"}
+            </h3>
+            {!director && (
+              <button
+                className="icon print-book"
+                aria-label="Cetak buku PDF"
+                data-guide="print"
+              >
+                <Printer />
+              </button>
+            )}
+          </div>
           {director ? (
             target === "approve" ? (
               <div className="row flex-wrap">
@@ -275,22 +320,10 @@ function Scene({ step, route }: { step: Step; route: Route }) {
                 </button>
               </>
             )
-          ) : target === "confirmForward" ? (
-            <>
-              <p>
-                Periksa kelengkapan, koreksi dan bukti. Catatan akan dikunci.
-              </p>
-              <button className="primary" data-guide="confirmForward">
-                Konfirmasi penerusan
-              </button>
-            </>
           ) : (
-            <>
-              <strong>Catat cetak kertas</strong>
-              <button className="primary" data-guide="forward">
-                Teruskan ke Direktur
-              </button>
-            </>
+            <button className="primary" data-guide="forward">
+              Teruskan ke Direktur
+            </button>
           )}
         </>
       )}

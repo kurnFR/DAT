@@ -212,6 +212,7 @@ try {
         "book",
         "verify",
         "notes",
+        "print",
         "forward",
         "confirmForward",
         "approve",

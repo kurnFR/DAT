@@ -93,7 +93,7 @@
   overflow-wrap: anywhere;
 }
 .review-sheet .manifest button[aria-current] {
-  background: var(--soft);
+  background: var(--highlight);
   font-weight: 700;
 }
 .review-sheet .viewer {
@@ -131,7 +131,7 @@
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
-  background: #dbe4eb;
+  background: color-mix(in srgb, var(--ink) 9%, var(--muted));
   padding: 12px;
   border-radius: 10px;
 }
@@ -155,28 +155,11 @@
 .review-sheet:has(.is-full) :is(header, .desk-side) {
   visibility: hidden;
 }
-:root[data-dark="true"] .review-sheet {
-  --muted: #162638;
-  --soft: #17443f;
-  --teal: #69e5ce;
-}
-:root[data-dark="true"] .review-sheet .paper-scroll {
-  background: #0c1824;
-}
-:root[data-dark="true"] .review-sheet .toolbar button:not(.swatch) {
-  background: #213549;
-}
-:root[data-dark="true"]
-  .review-sheet
-  .toolbar
-  button[aria-pressed="true"]:not(.swatch) {
-  background: #13473f;
-}
 :root[data-dark="true"] .review-sheet .toolbar .swatch[aria-pressed="true"] {
   outline-color: white;
 }
 .review-sheet :is(summary, button, a, .paper-scroll):focus-visible {
-  outline: 3px solid #20ac99;
+  outline: 3px solid var(--accent);
   outline-offset: 1px;
 }
 @media (hover: hover) {
@@ -189,12 +172,12 @@
       filter 0.15s;
   }
   .review-sheet :is(button:not(.primary, .swatch):enabled, a, summary):hover {
-    background: var(--soft);
+    background: var(--highlight);
     box-shadow: inset 0 0 0 1px var(--teal);
   }
   .review-sheet .primary:enabled:hover {
     filter: brightness(1.12);
-    box-shadow: 0 3px 10px #0b695431;
+    box-shadow: 0 3px 10px #0d386931;
   }
   .review-sheet .swatch:hover {
     outline: 2px solid var(--teal);
@@ -250,5 +233,275 @@
   .review-sheet :is(button, a, summary),
   .record {
     transition: none !important;
+  }
+}
+
+.review-heading h3 {
+  margin: 0;
+}
+.print-book {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--highlight);
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+.print-book svg {
+  width: 21px;
+  height: 21px;
+}
+/* The browser's native PDF viewer needs a rendered, non-collapsed frame. */
+.print-frame {
+  position: fixed;
+  inset: 0;
+  width: 90vw;
+  height: 90dvh;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+}
+
+/* Group the review actions separately from the document canvas. */
+:root .sheet.review-sheet:has(.desk),
+:root .sheet.review-sheet:has(.desk) header {
+  background: var(--muted);
+  color: var(--ink);
+}
+.review-sheet .desk-side > :is(section, details) {
+  border: 0;
+  background: var(--surface);
+  border-radius: 1.2rem;
+  box-shadow: var(--shadow-small);
+  padding: 1rem;
+}
+.review-sheet .desk-side h3 svg {
+  color: var(--accent);
+  width: 1.3rem;
+  height: 1.3rem;
+}
+.review-sheet .desk-side h3 .lucide-sparkles {
+  color: light-dark(#7a43d6, #be97ff);
+}
+.review-sheet .desk-side h3 .lucide-square-pen {
+  color: light-dark(#a05605, #ffc354);
+}
+.sheet.review-sheet .desk-side .verified {
+  color: light-dark(#00674d, #89ecd5);
+  border-radius: 0.85rem;
+}
+.review-sheet .desk-side .print-book {
+  border: 0;
+  border-radius: 50%;
+  background: var(--track);
+}
+.review-sheet .desk-side > details > summary,
+.review-sheet .correction summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.review-sheet .desk-side > details > summary::-webkit-details-marker,
+.review-sheet .correction summary::-webkit-details-marker {
+  display: none;
+}
+.review-sheet .desk-side > details > summary::after,
+.review-sheet .correction summary::after {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+  margin-right: 0.4rem;
+  flex: none;
+  transition: rotate 0.22s var(--settle);
+}
+.review-sheet .desk-side > details[open] > summary::after,
+.review-sheet .correction[open] summary::after {
+  rotate: 135deg;
+}
+.review-sheet .correction summary {
+  border: none;
+  background: var(--track);
+  border-radius: 0.85rem;
+}
+.review-sheet .manifest button {
+  font-weight: 500;
+  min-height: 2.75rem;
+  border-radius: 0.8rem;
+  font-size: 0.875rem;
+  padding: 0.65rem 0.75rem;
+}
+.review-sheet .manifest button[aria-current] {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  color: var(--accent);
+}
+.review-sheet .manifest details {
+  padding: 0.7rem 0.4rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+.review-sheet .viewer > .row button,
+.review-sheet .viewer > .row a,
+.review-sheet .toolbar button:not(.swatch) {
+  background: var(--surface);
+  border: none;
+  border-radius: 1.5rem;
+  box-shadow: var(--shadow-small);
+  min-width: 2.4rem;
+  justify-content: center;
+}
+.review-sheet .viewer > .row a {
+  padding: 0.5rem 0.9rem;
+  gap: 0.5rem;
+}
+.review-sheet .viewer > .row button[aria-label="Pas lebar"] {
+  padding-inline: 0.85rem;
+}
+@media (max-width: 42rem) {
+  .review-sheet .viewer > .row .zoom {
+    order: 1;
+    justify-content: center;
+    width: 100%;
+  }
+  .review-sheet .viewer > .row a {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.78rem;
+    min-height: 2.75rem;
+  }
+}
+@media (max-width: 22rem) {
+  .review-sheet .viewer > .row a svg {
+    display: none;
+  }
+  .review-sheet .viewer > .row strong {
+    font-size: 0.75rem;
+  }
+}
+.review-sheet .toolbar button[aria-pressed="true"]:not(.swatch) {
+  background: var(--highlight);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+@media (prefers-contrast: more) {
+  .review-sheet .desk-side > :is(section, details),
+  .review-sheet .viewer > .row button {
+    outline: 1px solid currentColor;
+  }
+}
+
+/* Keep the final Secretary action visible even when the review pane scrolls. */
+.forward-overlay {
+  z-index: 32;
+  background: #07102280;
+}
+.forward-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 33;
+  margin: auto;
+  width: min(25rem, calc(100% - 2rem));
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: clamp(1.15rem, 5vw, 1.6rem);
+  border-radius: 1.6rem;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 18px 70px #0003,
+    inset 0 0 0 1px var(--line);
+  font-size: 0.9rem;
+}
+.forward-popup[data-state="open"] {
+  animation: reveal-dialog 0.2s var(--settle);
+}
+.forward-popup h2 {
+  font-size: 1.32rem;
+}
+.forward-reference {
+  display: block;
+  padding: 0.8rem 1rem;
+  background: var(--track);
+  color: var(--ink);
+  border-radius: 1rem;
+  margin: 1rem 0;
+}
+.forward-reference .eyebrow {
+  display: block;
+  margin-bottom: 0.2rem;
+}
+.forward-ai {
+  display: block;
+  font-size: 0.8rem;
+  margin-top: 0.5rem;
+}
+.forward-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.forward-actions button {
+  border-radius: 2rem;
+  min-height: 3rem;
+  padding-inline: 0.45rem;
+}
+.forward-preview {
+  display: grid;
+  min-height: 100%;
+  background: #07102280;
+  padding-block: 1rem;
+}
+.forward-preview .forward-popup {
+  z-index: auto;
+  position: static;
+  max-height: none;
+}
+
+.auto-highlights,
+.auto-highlights :is(label, button) {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.auto-highlights {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border-radius: 1rem;
+  padding-inline: 0.9rem;
+  gap: 0 0.3rem;
+  font-size: 0.82rem;
+}
+.auto-highlights :is(label, button) {
+  cursor: pointer;
+  min-height: 2.75rem;
+}
+.auto-highlights button {
+  color: var(--accent);
+}
+.auto-highlights input {
+  accent-color: var(--accent);
+  width: 1rem;
+  height: 1rem;
+}
+.folio rect[data-focused] {
+  stroke: #955100;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+@media (max-width: 24rem) {
+  .auto-highlights {
+    font-size: 0.75rem;
+    padding-inline: 0.55rem;
+  }
+  .auto-highlights button {
+    gap: 0;
   }
 }
