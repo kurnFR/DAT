@@ -4,13 +4,17 @@
 
 ## Access and routine operations
 
-Open [DAT](http://127.0.0.1:3200) **in a browser on this server**. Use the numeric address. Requests from another origin fail the browser write check. Use a dedicated browser profile for the pilot. In the sign-in form, select SECRETARY-A. Read only that account's password locally from the private file below. Keep terminal output out of tickets and logs.
+Open [DAT](http://127.0.0.1:3200) or [localhost](http://localhost:3200) **in a browser on this server**. Use the same address throughout a session. On **Pilih peran demo**, choose **Komersial A → Sekretaris** to view the twelve initial training cases. **Ganti peran** ends the session and returns to the picker. Select **Operasional B** to try another department. **Panduan interaktif** on the picker runs a browser-only preview.
+
+Anyone who can reach this local demo can use any of its 18 synthetic accounts without a password or MFA. Changes to training cases are shared. Keep the demo on loopback and do not forward or proxy it. The picker requires `DAT_DEMO_PICKER=1` on the synthetic server pilot. Standalone keeps its own login. To restore credential-based demo access, set `DAT_DEMO_PICKER` to `"0"` under `web` in `deploy/server/compose.yaml` and recreate that service.
 
 ```bash
-grep '^DAT_PASSWORD_SECRETARY_A=' "$HOME/.config/dat-server/accounts.env"
+docker compose -p dat-server -f deploy/server/compose.yaml up -d --no-deps --no-build --force-recreate --wait web
 ```
 
-The initial inbox has twelve submissions. Follow the [scenario list](PILOT_LOCAL.md) using this server's commands and address. The server runs the delivery worker continuously. It checks reminders, automatic release and simulated deliveries every 15 seconds. Issuing an MFA code requires access to the operator's shell. For example, run `deploy/server/dat mfa DIRECTOR-A` to issue a single-use training code valid for ten minutes. No real messages go out.
+With the picker disabled, use the corresponding private account password from `~/.config/dat-server/accounts.env`. For roles requiring training MFA, the operator can issue a ten-minute single-use code with a command such as `deploy/server/dat mfa DIRECTOR-A`. Keep credentials and terminal output private.
+
+Follow the [scenario list](PILOT_LOCAL.md) using this server's commands and address. The worker checks reminders, automatic release and simulated deliveries every 15 seconds. No real messages go out. When both local applications are running, follow the [paired release procedure](RELEASE.md) for updates. With both applications up and the picker enabled, run `node --experimental-strip-types tests/demo-picker.mjs` to verify every account and standalone isolation. Set `CHROMIUM_PATH` if needed.
 
 Run these commands from the checkout as the installing user.
 
@@ -21,7 +25,7 @@ Run these commands from the checkout as the installing user.
 | `deploy/server/dat backup` | Encrypt a database dump and restore it to an isolated scratch database for verification |
 | `deploy/server/dat schedule` | Install the user timer, enable it and run an immediate backup |
 | `deploy/server/dat stop` | Stop the worker, web and database while retaining data. The nightly job needs the database running |
-| `deploy/server/dat up` | Build the current checkout, provision or validate the private pilot, migrate, retain existing cases, and start services |
+| `deploy/server/dat up` | Run the paired release if both web services are running. Otherwise provision or start the individual pilot |
 | `docker compose -f deploy/server/compose.yaml logs --tail 80 web worker` | Inspect app startup and delivery errors |
 | `systemctl --user status dat-pilot-backup.timer dat-pilot-backup.service` | Inspect the next scheduled run and the last backup result |
 

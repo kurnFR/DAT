@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$(realpath "$0")")/../.."
+source deploy/server/local.sh
+work=$(mktemp -d)
+project="dat-qa-$(node -p "crypto.randomUUID()")"
+export DAT_TEST_CONFIG="$work/.config/dat-standalone"
+qa() {
+  docker compose -p "$project" -f deploy/standalone/compose.yaml -f deploy/standalone/test.yaml "$@"
+}
+cleanup() {
+  qa down --volumes
+  node -e 'require("fs").rmSync(process.argv[1], {recursive:true})' "$work"
+}
+trap cleanup EXIT
+HOME="$work" node deploy/standalone/configure.mjs
+qa up -d --wait db
+qa run --rm --no-deps -T setup
+qa exec -T db psql -U postgres -d dat_local -Atc \
+  'SELECT (SELECT count(*) FROM users)+(SELECT count(*) FROM departments)+(SELECT count(*) FROM proposals)+(SELECT count(*) FROM sop_versions)+(SELECT count(*) FROM demo_turnover)' | grep -qx 0
+qa up -d --no-build --wait web
+qa exec -T web node scripts/standalone-check.ts
+qa run --rm --no-deps -T setup node scripts/bootstrap.ts | sed -n '2p' |
+  docker run --rm -i --network "container:$(qa ps -q web)" --read-only --cap-drop ALL \
+    -v "$PWD/tests/standalone.mjs:/srv/dat/tests/standalone.mjs:ro" \
+    -e DAT_DISPOSABLE=standalone-test "${DAT_QA_IMAGE:-dat-standalone:local}" node tests/standalone.mjs
+test_mail() {
+  qa run --rm --no-deps -T -e DAT_DISPOSABLE=standalone-test \
+    -v "$PWD/tests/local-mail.mjs:/srv/dat/tests/local-mail.mjs:ro" \
+    worker node tests/local-mail.mjs "$1"
+}
+test_mail offline
+qa up -d --wait mailbox
+test_mail online
+qa restart db
+qa up -d --no-build --wait db web
+qa exec -T web node scripts/standalone-check.ts

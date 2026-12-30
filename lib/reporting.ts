@@ -1,19 +1,24 @@
+import { demoPickerEnabled } from "./demo-mode.ts";
+import { matchesDemoAccount } from "./demo-accounts.ts";
 import { z } from "zod";
 import { type DB, digest, tx } from "./db.ts";
 import { type Actor, check, Problem } from "./intake.ts";
 import { monthWib, summarize, type Report, type Cycle } from "./metrics.ts";
 export async function principal(db: DB, sid: string): Promise<Actor> {
+  const demo = sid.startsWith("demo:");
+  check(!demo || demoPickerEnabled(), 401, "Sesi demo berakhir");
   const user = (
     await db.query<Actor>(
       `SELECT u.id,u.name,u.dept,u.role,d.name AS department FROM users u
  JOIN departments d ON u.dept=d.id JOIN sessions s ON s.actor=u.id
  LEFT JOIN identity_providers ip ON ip.id=s.provider
  WHERE s.digest=$1 AND s.expires_at>clock_timestamp() AND u.active AND u.role<>'SOURCE'
- AND (s.provider IS NULL OR ip.enabled) AND (NOT u.require_mfa OR s.mfa_verified) FOR SHARE OF u,s`,
-      [sid],
+ AND (s.provider IS NULL OR ip.enabled) AND CASE WHEN $2::boolean THEN u.local_enabled AND s.provider IS NULL AND NOT s.mfa_verified
+       ELSE NOT u.require_mfa OR s.mfa_verified END FOR SHARE OF u,s`,
+      [sid, demo],
     )
   ).rows[0];
-  check(user, 401, "Sesi berakhir");
+  check(user && (!demo || matchesDemoAccount(user)), 401, "Sesi berakhir");
   return user;
 }
 export async function allowed(db: DB, user: Actor) {

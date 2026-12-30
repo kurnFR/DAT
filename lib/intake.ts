@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { type DB, digest } from "./db.ts";
-import { type Upload, inspect } from "./fixtures.ts";
+import { standalone, type DB, digest } from "./db.ts";
+import { type Upload, inspect, documentPages } from "./fixtures.ts";
 import { registeredFiles } from "./source-fixture.ts";
 import { scan } from "./scanner.ts";
 export type Actor = {
@@ -8,6 +8,7 @@ export type Actor = {
   name: string;
   role:
     | "PIC"
+    | "ADMIN"
     | "SECRETARY"
     | "MANAGER"
     | "SOURCE"
@@ -179,6 +180,7 @@ export async function saveDraft(
   await assignment(db, user, fields.pic, fields.manager);
   check(uploads.length <= 5, 400, "Maksimal lima berkas");
   const scans = [];
+  let pages = 0;
   for (const file of uploads) {
     check(
       file.data.length > 0 && file.data.length <= 2097152,
@@ -191,6 +193,10 @@ export async function saveDraft(
       400,
       "Format, nama, atau isi berkas tidak sesuai",
     );
+    if (standalone && scan === "CLEAN") {
+      pages += await documentPages(file.data, file.mime);
+      check(pages <= 100, 413, "Maksimal 100 halaman per buku.");
+    }
     scans.push(scan);
   }
   const result =
@@ -384,6 +390,18 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
       409,
       "Draf sudah dikirim atau berubah",
     );
+    if (standalone) {
+      const { rows: staged } = await db.query(
+        "SELECT filename AS name,mime,bytes AS data FROM files WHERE draft_id=$1 FOR UPDATE",
+        [body.id],
+      );
+      for (const file of staged)
+        check(
+          (await inspect(file)) === "CLEAN",
+          422,
+          "Pemeriksaan berkas gagal. Periksa pemindai dan dokumen.",
+        );
+    }
     const files = (
       await db.query(
         "SELECT scan,ordinal,hash=encode(sha256(bytes),'hex') intact FROM files WHERE draft_id=$1 ORDER BY ordinal FOR UPDATE",
@@ -403,7 +421,7 @@ export function submitDraft(db: DB, user: Actor, key: string, input: unknown) {
           )
         ).rowCount,
       422,
-      "Lengkapi bukti dan gunakan berkas contoh yang lolos pemeriksaan",
+      "Lengkapi bukti dan gunakan berkas yang lolos pemeriksaan",
     );
     const next = d.fields.resubmission;
     check(!next || !d.fields.correction, 400, "Pilih koreksi atau revisi");
@@ -580,6 +598,13 @@ export async function current(
   check(h.id === revision, 409, "Revisi sudah berubah");
   return h;
 }
+export async function recordReceipt(db: DB, user: Actor, revision: string) {
+  check(user.role === "SECRETARY");
+  await db.query(
+    "INSERT INTO review_events(revision,actor,role,event) VALUES($1,$2,'SECRETARY','RECEIVED') ON CONFLICT DO NOTHING",
+    [revision, user.id],
+  );
+}
 export async function requestCorrection(
   db: DB,
   user: Actor,
@@ -593,6 +618,7 @@ export async function requestCorrection(
   const h = await current(db, user, id, revision);
   check(!h.forwarded, 409, "Buku sudah diteruskan");
   check(h.channel === "MANUAL", 409, "Koreksi sumber memerlukan rekonsiliasi");
+  await recordReceipt(db, user, revision);
   await db.query(
     "INSERT INTO correction_requests(revision,actor,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
     [revision, user.id, reason],
@@ -606,15 +632,20 @@ export async function requestCorrection(
   return result;
 }
 
-const scoped = `p.dept=$1 AND ($2='SECRETARY' OR ($2 IN ('DIRECTOR','RECORDER','CONTROL') AND EXISTS(SELECT FROM review_cases c2 WHERE c2.revision=r.id AND ($2<>'CONTROL' OR EXISTS(SELECT FROM director_decisions o WHERE o.revision=c2.revision AND o.outcome='APPROVED')))) OR ($2='PIC' AND p.pic=$3) OR ($2='MANAGER' AND p.manager=$3 AND EXISTS(SELECT FROM users assigned WHERE assigned.id=p.pic AND assigned.active AND assigned.dept=p.dept AND assigned.manager=$3)))`;
+const departmentScope = `p.dept=$1 AND ($2='SECRETARY' OR ($2 IN ('DIRECTOR','RECORDER','CONTROL') AND EXISTS(SELECT FROM review_cases c2 WHERE c2.revision=r.id AND ($2<>'CONTROL' OR EXISTS(SELECT FROM director_decisions o WHERE o.revision=c2.revision AND o.outcome='APPROVED')))) OR ($2='PIC' AND p.pic=$3) OR ($2='MANAGER' AND p.manager=$3 AND EXISTS(SELECT FROM users assigned WHERE assigned.id=p.pic AND assigned.active AND assigned.dept=p.dept AND assigned.manager=$3)))`;
+// Only used by read queries. Workflow commands still require their own role and department.
+const scoped = standalone
+  ? `($2='ADMIN' OR (${departmentScope}))`
+  : departmentScope;
 const params = (user: Actor) => [user.dept, user.role, user.id];
-const reviewer = "($2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL'))";
+const reviewer =
+  "($2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL','ADMIN'))";
 const visibleResult = `(rs.completed_at IS NOT NULL AND (($2='PIC' AND rs.recipient_pic=$3) OR ($2='MANAGER' AND rs.recipient_manager=$3))
  AND pic.manager=mgr.id AND pic.dept=p.dept AND mgr.dept=p.dept AND pic.active AND mgr.active AND pic.role='PIC' AND mgr.role='MANAGER')`;
 export async function inbox(db: DB, user: Actor, id?: string) {
   const result = await db.query(
     `SELECT p.*,receipt.actor uploader,r.id revision,r.revision_no,r.snapshot_no,c.reason,c.actor requester,
- CASE WHEN $2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL') THEN rc.revision IS NOT NULL END forwarded,
+ CASE WHEN ${reviewer} THEN rc.revision IS NOT NULL END forwarded,
  CASE WHEN $2='SECRETARY' THEN EXISTS(SELECT FROM review_events ev WHERE ev.revision=r.id AND ev.event='RECEIVED') END received,
  CASE WHEN ${reviewer} OR ${visibleResult} THEN rs.completed_at END completed_at,
  CASE WHEN ${reviewer} THEN rs.released_at END released_at,
@@ -664,11 +695,15 @@ export async function detail(db: DB, user: Actor, id: string) {
  FROM proposals p JOIN revisions r ON r.proposal=p.id JOIN release_status rs ON rs.revision=r.id
  JOIN director_decisions d ON d.revision=r.id LEFT JOIN approval_artifacts a ON a.revision=r.id
  LEFT JOIN approval_revocations rv ON rv.revision=r.id JOIN users pic ON pic.id=p.pic JOIN users mgr ON mgr.id=p.manager
- WHERE p.dept=$1 AND p.id=$4 AND rs.completed_at IS NOT NULL AND (${reviewer} OR ${visibleResult}) ORDER BY r.revision_no DESC`,
+ WHERE (p.dept=$1 OR $2='ADMIN') AND p.id=$4 AND rs.completed_at IS NOT NULL AND (${reviewer} OR ${visibleResult}) ORDER BY r.revision_no DESC`,
       [...params(user), id],
     )
   ).rows;
-  if (!["SECRETARY", "DIRECTOR", "RECORDER", "CONTROL"].includes(user.role))
+  if (
+    !["SECRETARY", "DIRECTOR", "RECORDER", "CONTROL", "ADMIN"].includes(
+      user.role,
+    )
+  )
     return { ...p, history, files, evidence, versions, results };
   const distribution = p.outcome
     ? (

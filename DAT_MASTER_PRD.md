@@ -9,7 +9,7 @@
 
 DAT routes proposals to the President Director after upstream approvals. A Secretary checks the complete document, a Director decides, and DAT releases the result under the applicable policy. A PIC or Manager can track the right revision. An auditor can trace who acted, what they saw and when the result became available.
 
-- **Two entry channels are required for the pilot.** One head-office source application offers Send to Secretary. Manual intake supports PDF, JPG and PNG. Both use the same review, revision history, decision and release rules.
+- **Two entry channels are required for the pilot.** CORE is the designated head-office application. Its team needs to provide Send to Secretary and the supporting API. Manual intake supports PDF, JPG and PNG. Both use the same review, revision history, decision and release rules.
 - **Either channel can use either decision method.** Electronic review and recording a returned paper decision are distinct from how a proposal entered DAT. Uploading a proposal and attaching a signed scan serve different purposes.
 - **Success means** zero duplicate decisions or releases in concurrency tests, zero unauthorized disclosures in scope tests and a complete evidence trail for every approved revision. Operations must reconcile proposal and revision counts separately.
 - **Later scope** includes certified PDF signing, a drag-and-drop dashboard builder and onboarding additional source systems. DAT does not replace upstream approvals or authorize decisions through chat, notification replies or signature images.
@@ -52,12 +52,16 @@ DAT routes proposals to the President Director after upstream approvals. A Secre
 
 ### 2.6 Authentication and access
 
+One employee can use up to three sign-in methods for the same DAT account. Support a DAT username and password, Microsoft 365 through Entra ID and CORE through an approved identity provider. Keep one employee record, grant set and audit history across all methods. Disabling the employee blocks all three. Disabling one provider stops only that sign-in path and its sessions. Confirm whether CORE already delegates sign-in to Entra before designing a separate login flow.
+
 - **Local accounts** use admin provisioning, activation and reset, Argon2id password hashes, MFA policy, lockout and session revocation.
 - **Source sync** imports profiles, department and hierarchy. Activate a DAT credential or use verified federation. Never import passwords or password hashes.
 - **Microsoft Entra ID** supports OIDC when configured. Validate the tenant and bind issuer and subject. Allow independent provider controls while preserving administrator recovery.
 - Link identities to one DAT user only after verification. Matching email or name alone is insufficient. Enforce the same server-side role, department, ownership and explicit deny rules across methods. Source roles cannot grant Director or DAT administrator rights.
 
 ### 2.7 Interface and operations
+
+Keep the current installation on localhost. The domain, LAN policy and remote access decision are open. The company VPN is a candidate for future remote access. Test Director review on an iPad, laptop and phone after IT approves a reachable test environment.
 
 - Use responsive Next.js, Tailwind CSS and shadcn/ui. Offer Corporate, Midnight, Ocean, Emerald, Violet and Minimal themes, Light/Dark/System, accent, font, sidebar, density and motion preferences. Persist preferences and honor admin locks, keyboard access, contrast and reduced motion.
 - Show live, scoped dashboards via server-sent events (SSE), animated KPIs, SLA tabs and a sortable monitoring grid with expandable revision rows and in-row actions. Preserve parent grouping when sorting. Collapse actions into the row menu on small screens.
@@ -219,11 +223,15 @@ Open items require owner evidence before the listed dependency. Confirmed policy
 | D8 | Infrastructure and sponsor | Capacity, three RFQs, GPU benchmark, funding, backup sizing and proposed RPO ≤15 minutes and RTO ≤4 hours | Procurement and recovery acceptance |
 | D9 | Sponsor and product owner | Named owners, pilot users, schedule, acceptance thresholds and signed scope. Obtain Secretary, Director delegate, source, IT/security and audit sign-off | Pilot authorization |
 
+**Project inputs on 29 December 2026.** CORE runs on a separate server with limited browser access and no integration API yet. Its technology stack and approval chain remain unverified. The CORE owner must provide an approved interface. See docs/core/README.md for the IT request. Representative redacted proposals will follow. Continue local testing with synthetic records.
+
+**Infrastructure and delivery.** Test CPU-based document processing here without the existing Ollama service. Commission the local AI agent on the planned dedicated GPU server before production. Request a company email sender from IT. Confirm transport, ownership and recipient policy before enabling it. WhatsApp has no gateway yet. Keep its delivery disabled and resolve FR-11 with the product owner before sign-off.
+
 **Confirmed on 28 December 2026.** Both entry channels are required. The same Secretary may upload and verify with a separate confirmation and audit event. Hold blocks only automatic release. Both original deadlines remain unchanged. D2 and D3 retain only the remaining operational inputs.
 
 ### 6.5 User acceptance, cutover and support
 
-**UAT coverage.** Test both channels × both decision methods × three outcomes for 12 core combinations. Repeat approval under all release modes, including Hold before and after due time. Add missing evidence, wrong scope, failed stamp, lost ACK, recipient reassignment, AI outage, copied QR and reconnect scenarios. Test both manual upload roles. Verify month-end reports against the same seeded events.
+**UAT coverage.** Test both channels × both decision methods × three outcomes for 12 core combinations. Repeat approval under all release modes, including Hold before and after due time. Add missing evidence, wrong scope, failed stamp, lost ACK, recipient reassignment, AI outage, copied QR and reconnect scenarios. Test both manual upload roles. Repeat Director review, annotations, draft recovery, cancellation and confirmation on an iPad, laptop and phone. Verify month-end reports against the same seeded events.
 
 **Evidence.** Record case ID, environment, commit, account role, sanitized input, expected and actual result, timing, defect reference, retest, reviewer and date. Every P0 case and AT-58 through AT-79 must pass. Resolve all critical and high defects. Obtain acceptance from the Secretary, Director delegate, source owner, security, Audit and product owner before sponsor authorization.
 
@@ -248,7 +256,7 @@ These outcomes define acceptance. Record test results separately. P0 gates the p
 | FR-01 Source registration | P0 G2 | A01. Source A cannot submit or fetch as B. Reject unregistered retrieval and callback targets |
 | FR-02 Intake | P0 G1 | A02. Replay the same body concurrently. One receipt and identity. Changed payload under the same key returns 409 |
 | FR-03 Manual intake | P0 G1, G2 | A03. PIC and Secretary each submit PDF, JPG and PNG. Wrong type, oversized, infected or missing approval evidence cannot reach Forward. Separate confirmation and audit allow the same Secretary to upload and verify |
-| FR-04 Identity | P0 G2 | A04. Activate, reset, lock and revoke a local user. Verify Argon2id storage. Sync without passwords. Validate Entra issuer and subject, reject unverified email linking and preserve recovery when disabling providers |
+| FR-04 Identity | P0 G2 | A04. Verify one account and consistent scope across DAT, Entra and CORE sign-in. Activate, reset, lock and revoke a local user. Verify Argon2id storage. Sync without passwords. Validate Entra issuer and subject, reject unverified email linking and preserve recovery when disabling providers |
 | FR-05 Scope | P0 G1–G5 | A05. Change a department and revoke access during a live session. Deny stale API and file access. Retest chat in G3 and streams in G5. Source role sync grants no privileged role |
 | FR-06 Secretary review | P0 G2 | A06. Check order and page count across HTML, scan and PDF. Fail one attachment and retry. An incomplete or superseded book cannot advance |
 | FR-07 Electronic decision | P0 G3, G4 | A07. Race approve and reject. One decision, one alert, loser gets 409. Draft, signature and Back cause none. AT-63 through AT-66 |

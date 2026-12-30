@@ -14,3 +14,5 @@
 !tests/**
 !DAT_MASTER_PRD.md
 !deploy/server/grants.sql
+!db/standalone/**
+!public/contoh-proposal.pdf

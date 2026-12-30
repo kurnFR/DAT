@@ -1,0 +1,99 @@
+#!/bin/bash
+# Update the two running, local DAT installations without copying any state.
+set -euo pipefail
+umask 077
+cd "$(dirname "$(realpath "$0")")/.."
+source deploy/server/local.sh
+server() { docker compose -p "dat-$1" -f "deploy/$1/compose.yaml" "${@:2}"; }
+running_image() {
+  local container
+  container=$(server "$1" ps --status running -q "$2")
+  [[ -n "$container" ]] || { echo "Start $1/$2 before a paired release." >&2; return 1; }
+  docker inspect --format '{{.Image}}' "$container"
+}
+verify_target() {
+  local target=$1 expected=$2 port=3200 mode=synthetic
+  if [[ $target == standalone ]]; then port=3210; mode=standalone; fi
+  "deploy/$target/dat" check
+  for service in web worker; do
+    [[ $(running_image "$target" "$service") == "$expected" ]] ||
+      { echo "Image mismatch on $target/$service" >&2; return 1; }
+  done
+  local base="http://127.0.0.1:$port"
+  curl -fsS --max-time 10 "$base/api/health" | grep -F "\"mode\":\"$mode\"" >/dev/null
+  curl -fsS --max-time 15 "$base/" | grep -F "data-dat-mode=\"$mode\"" >/dev/null
+}
+rollout() {
+  server "$1" up -d --no-deps --no-build --wait --wait-timeout 100 web worker
+}
+mkdir -p .pilot
+exec 9>.pilot/release.lock
+flock -n 9 || { echo 'Another paired DAT release is running.' >&2; exit 1; }
+case ${1:-publish} in
+  check)
+    current=$(running_image server web)
+    verify_target server "$current"
+    verify_target standalone "$current"
+    echo "Both DAT installations run $current"
+    exit 0 ;;
+  publish) ;;
+  *) echo 'Usage: deploy/release [publish|check]' >&2; exit 2 ;;
+esac
+
+declare -A previous
+for target in server standalone; do
+  previous[$target]=$(running_image "$target" web)
+  [[ $(running_image "$target" worker) == "${previous[$target]}" ]] ||
+    { echo "Resolve existing $target web and worker mismatch first." >&2; exit 1; }
+  "deploy/$target/dat" check
+done
+
+# A single immutable candidate. Environment selection happens at request time.
+docker build -t dat-shared:candidate -f deploy/server/Dockerfile .
+candidate=$(docker image inspect dat-shared:candidate --format '{{.Id}}')
+if [[ ${previous[server]} == "$candidate" && ${previous[standalone]} == "$candidate" ]]; then
+  verify_target server "$candidate"
+  verify_target standalone "$candidate"
+  echo "Already running $candidate"
+  exit 0
+fi
+
+# Check the candidate against each existing schema in read-only transactions.
+# A schema change requires an explicit maintenance operation before promotion.
+for target in server standalone; do
+  check_script=deploy/server/check.ts
+  if [[ $target == standalone ]]; then check_script=scripts/standalone-check.ts; fi
+  docker compose -p "dat-$target" -f "deploy/$target/compose.yaml" -f deploy/candidate.yaml \
+    run --rm --no-deps -T web node "$check_script"
+done
+DAT_QA_IMAGE=dat-shared:candidate deploy/standalone/dat test
+for target in server standalone; do
+  "deploy/$target/dat" backup
+  docker tag "${previous[$target]}" "dat-$target:previous"
+done
+[[ $(docker image inspect dat-shared:candidate --format '{{.Id}}') == "$candidate" ]]
+
+updated=()
+rollback() {
+  local result=$? target
+  trap - EXIT INT TERM
+  if ((result != 0)); then
+    echo "Release failed. Restoring the previous application images." >&2
+    for target in "${updated[@]}"; do
+      if ! docker tag "${previous[$target]}" "dat-$target:local" || ! rollout "$target" || ! "deploy/$target/dat" check; then
+        echo "Check $target manually. Previous image: ${previous[$target]}" >&2
+      fi
+    done
+  fi
+  exit "$result"
+}
+trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for target in server standalone; do
+  updated=("$target" "${updated[@]}")
+  docker tag "$candidate" "dat-$target:local"
+  rollout "$target"
+  verify_target "$target" "$candidate"
+done
+echo "Published $candidate to demo and standalone."

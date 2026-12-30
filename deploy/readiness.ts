@@ -11,24 +11,7 @@ import {
 } from "../lib/db.ts";
 import { marker, scan } from "../lib/scanner.ts";
 
-const roles = [
-  "SECRETARY",
-  "PIC",
-  "PIC2",
-  "MANAGER",
-  "DIRECTOR",
-  "RECORDER",
-  "CONTROL",
-  "LEAD",
-  "AUDITOR",
-];
-const identities = ["A", "B"].flatMap((dept) =>
-  roles.map((role) => ({
-    dept,
-    id: role + "-" + dept,
-    role: role === "PIC2" ? "PIC" : role,
-  })),
-);
+import { demoAccounts as identities } from "../lib/demo-accounts.ts";
 export function ensure(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
@@ -121,6 +104,12 @@ export async function validateSchema(db: DB) {
   const files = readdirSync("db/migrations")
     .filter((f) => /^\d{3}_.*\.sql$/.test(f))
     .sort();
+  if (process.env.DAT_TARGET === "standalone")
+    files.push(
+      "../standalone/008_local.sql",
+      "../standalone/009_mailbox.sql",
+      "../standalone/010_administration.sql",
+    );
   const versions = (
     await db.query("SELECT version,hash FROM dat_migrations ORDER BY version")
   ).rows;

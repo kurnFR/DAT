@@ -44,14 +44,41 @@ try {
   page.on("pageerror", (err) => errors.push(err.message));
   const btn = (name) => page.getByRole("button", { name, exact: true });
   async function reviewBook(file) {
-    const check = page.getByRole("checkbox");
-    assert.equal(await check.isDisabled(), true);
+    const check = page.getByRole("checkbox", { name: /Saya sudah memeriksa/ });
+    assert.equal(await btn("Konfirmasi penerimaan").count(), 0);
     await btn("Buka buku PDF").click();
-    if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
-      await page.getByTitle("Pratinjau buku proposal").waitFor();
-    } else {
-      await page.getByText(/Pratinjau tidak tersedia/).waitFor();
-      assert.equal(await check.isDisabled(), true);
+    await page.locator(".folio img").waitFor({ timeout: 25000 });
+    assert.ok(await btn("Verifikasi proposal").isDisabled());
+    assert.equal(await btn("Teruskan ke Direktur").count(), 0);
+    await btn("Perbesar").click();
+    assert.match(await btn("Pas lebar").innerText(), /125/);
+    await btn("Perkecil").click();
+    await btn("Layar penuh").click();
+    await btn("Keluar layar penuh").waitFor();
+    if (file === "desktop") {
+      await btn("Stabilo").click();
+      const box = await page.locator(".folio svg").boundingBox();
+      await page.mouse.move(box.x + 55, box.y + 120);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 200, box.y + 150);
+      await page.mouse.up();
+      await btn("Urungkan").click();
+      await btn("Ulangi").click();
+      assert.equal(await page.locator(".folio rect").count(), 1);
+    }
+    await btn("Keluar layar penuh").click();
+    if (file === "desktop") {
+      await label("Catatan tinjauan").fill("Periksa kembali halaman pertama");
+      await btn("Tutup").click();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await page.locator(".record").getByText(title, { exact: true }).click();
+      await btn("Buka buku PDF").click();
+      await page.locator(".folio img").waitFor();
+      assert.equal(
+        await label("Catatan tinjauan").inputValue(),
+        "Periksa kembali halaman pertama",
+      );
+      assert.equal(await page.locator(".folio rect").count(), 1);
     }
     await fit();
     const saved = page.waitForEvent("download");
@@ -140,6 +167,10 @@ try {
   await page.getByText("Hal. 1 · proposal.pdf").waitFor();
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
+  await btn("Teruskan ke Direktur").waitFor();
+  await page.screenshot({ path: "test-results/secretary.png" });
+  await page.getByText("Minta koreksi berkas").waitFor();
+  await btn("Tutup").click();
   await page.locator(".record .done").first().waitFor();
   await fit();
   await page.screenshot({ path: "test-results/desktop.png", fullPage: true });
@@ -168,10 +199,9 @@ try {
   await page.getByText("Dikirim oleh Reza Putra").waitFor();
   await page.getByText("Citra Dewi", { exact: true }).first().waitFor();
   await reviewBook("mobile");
-  await page.locator(".book").screenshot({ path: "test-results/book.png" });
+  await page.locator(".desk").screenshot({ path: "test-results/book.png" });
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
-  await page.getByText("Simulasi lapangan " + run).click();
   await page.getByText("Minta koreksi berkas").click();
   await label("Alasan koreksi").fill("Tambahkan lampiran baru");
   await btn("Kirim permintaan koreksi").click();
@@ -190,6 +220,7 @@ try {
   await reviewBook("corrected");
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
+  await btn("Tutup").click();
   await btn("Dashboard").click();
   await page
     .locator(".subject-button")
@@ -204,15 +235,14 @@ try {
   await btn("Keluar").click();
   await page.setViewportSize({ width: 1366, height: 930 });
   await signIn("SECRETARY-A");
-  async function desk(receive = false) {
+  async function desk() {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await page.locator(".record").getByText(title, { exact: true }).click();
-    if (receive) await btn("Konfirmasi penerimaan").click();
     await btn("Buka buku PDF").click();
     await page.locator(".folio img").waitFor({ timeout: 25000 });
     await fit();
   }
-  await desk(true);
+  await desk();
   await label("Tanya isi buku").fill("sorot 12 unit");
   await btn("Tanya asisten").click();
   await btn("Terapkan sorotan").click();

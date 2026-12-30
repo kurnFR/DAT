@@ -1,4 +1,6 @@
 "use client";
+import { Correction } from "./correction";
+import { useStandalone } from "./environment";
 import {
   useState,
   useEffect,
@@ -7,6 +9,13 @@ import {
   type PointerEvent,
 } from "react";
 import {
+  Plus,
+  Minus,
+  Maximize,
+  Minimize,
+  Redo2,
+  Hand,
+  ScanLine,
   ChevronLeft,
   ChevronRight,
   PenLine,
@@ -31,7 +40,7 @@ const tools = {
   HIGHLIGHT: ["Stabilo", Highlighter],
   STRIKE: ["Coret", Strikethrough],
 } as const;
-const outcomes = {
+export const outcomes = {
   APPROVED: "Setujui",
   REJECTED: "Tolak",
   REVISION_REQUIRED: "Minta revisi",
@@ -59,6 +68,7 @@ type Layer = {
   version: number;
 };
 type State = {
+  verified: boolean;
   ai: Analysis | null;
   version: number;
   editable: boolean;
@@ -174,18 +184,55 @@ export function EvidenceCheck({ token }: { token: string }) {
 export function Workspace({
   item,
   book,
+  facts,
   user,
   finish,
   flush,
 }: {
   item: Detail;
-  book: { url: string; hash: string; pages: number };
+  book: {
+    url: string;
+    hash: string;
+    pages: number;
+    ranges: [number, number][];
+  };
+  facts: React.ReactNode;
   user: { role: string; id: string };
   finish: (s: string) => void;
   flush: RefObject<(() => Promise<boolean>) | null>;
 }) {
+  const localMode = useStandalone();
+  const viewer = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [checked, setChecked] = useState(false),
+    [downloaded, setDownloaded] = useState(false);
+  const [loaded, setLoaded] = useState(false),
+    [aspect, setAspect] = useState(595 / 842);
+  const [redo, setRedo] = useState<Mark[]>([]);
+  const positionKey =
+    "dat:page:" + user.id + ":" + item.revision + ":" + book.hash;
+  const [start] = useState(() => {
+    try {
+      const [page, zoom] = JSON.parse(
+        sessionStorage.getItem(positionKey) ?? "null",
+      );
+      if (
+        Number.isInteger(page) &&
+        page >= 1 &&
+        page <= book.pages &&
+        Number.isInteger(zoom) &&
+        zoom >= 50 &&
+        zoom <= 300
+      )
+        return { page, zoom };
+    } catch {}
+    return { page: 1, zoom: 100 };
+  });
+  const [zoom, setZoom] = useState<number>(start.zoom);
+  const [showSop, setShowSop] = useState(true);
   const [state, setState] = useState<State>(),
-    [page, setPage] = useState(1),
+    [page, setPage] = useState<number>(start.page),
     [image, setImage] = useState(""),
     [imageError, setImageError] = useState(false);
   const [error, setError] = useState(""),
@@ -195,7 +242,7 @@ export function Workspace({
     [stroke, setStroke] = useState<Mark>(),
     [dirty, setDirty] = useState(false),
     [saving, setSaving] = useState(false);
-  const [tool, setTool] = useState<keyof typeof tools>("PEN"),
+  const [tool, setTool] = useState<keyof typeof tools | null>(null),
     [color, setColor] = useState<Color>("teal"),
     [query, setQuery] = useState(""),
     [answer, setAnswer] = useState<Answer>(),
@@ -205,6 +252,38 @@ export function Workspace({
     [scan, setScan] = useState<File>(),
     [returned, setReturned] = useState(false),
     [forward, setForward] = useState(false);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(positionKey, JSON.stringify([page, zoom]));
+    } catch {}
+  }, [page, zoom, positionKey]);
+  function exitFull() {
+    setFull(false);
+    if (
+      document.fullscreenElement === viewer.current &&
+      document.fullscreenElement
+    )
+      void document.exitFullscreen().catch(() => {});
+  }
+  useEffect(() => {
+    if (!full) return;
+    const onChange = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        exitFull();
+      }
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      window.removeEventListener("keydown", escape, true);
+    };
+  }, [full]);
   const edits = useRef(0);
   const latest = useRef({ note, marks });
   const version = useRef(0),
@@ -244,6 +323,9 @@ export function Workspace({
   useEffect(() => {
     let active = true,
       url = "";
+    setLoaded(false);
+    setStroke(undefined);
+    scroller.current?.scrollTo(0, 0);
     setImage("");
     setImageError(false);
     void binary("PAGE", { page })
@@ -292,7 +374,7 @@ export function Workspace({
     return pending.current;
   }
   useEffect(() => {
-    flush.current = save;
+    flush.current = busy || !!stroke ? async () => false : save;
     if (!dirty) return;
     const guard = (e: BeforeUnloadEvent) => {
       e.preventDefault();
@@ -304,7 +386,7 @@ export function Workspace({
       clearTimeout(timer);
       window.removeEventListener("beforeunload", guard);
     };
-  }, [dirty, marks, note]);
+  }, [dirty, marks, note, busy, stroke]);
   async function perform(op: () => Promise<void>) {
     if (busy || saving) return;
     setBusy(true);
@@ -317,7 +399,8 @@ export function Workspace({
       setBusy(false);
     }
   }
-  function update(m: Mark[]) {
+  function update(m: Mark[], history: Mark[] = []) {
+    setRedo(history);
     latest.current.marks = m;
     edits.current++;
     setMarks(m);
@@ -349,7 +432,25 @@ export function Workspace({
     received = state.actions.some((a) => a.event === "RECEIVED");
   const blocked = busy || saving;
   const readOnly = state.layers.filter((l) => l.actor !== user.id);
+  const hints = [
+    ...new Map(
+      ai?.findings
+        ?.flatMap((rule) => rule.matches)
+        .map((s) => [s.page + "-" + s.x + "-" + s.y, s]),
+    ).values(),
+  ];
+  const previews = showSop
+    ? hints
+        .filter(
+          (s) =>
+            s.page === page &&
+            !(s.page === target?.page && s.y === target.y) &&
+            !marks.some((m) => m.page === s.page && m.quote === s.quote),
+        )
+        .map((s) => aiMark(s, "gold"))
+    : [];
   const active = [
+    ...previews,
     ...readOnly.flatMap((l) => l.marks),
     ...marks,
     ...(stroke ? [stroke] : []),
@@ -357,7 +458,7 @@ export function Workspace({
   ];
   return (
     <div className="desk">
-      <div className="viewer">
+      <div ref={viewer} className={"viewer" + (full ? " is-full" : "")}>
         <div className="row justify-between">
           <div className="row">
             <button
@@ -378,19 +479,78 @@ export function Workspace({
               <ChevronRight />
             </button>
           </div>
-          <a href={book.url} download={label(item) + ".pdf"}>
+          <div className="row zoom">
+            <button
+              aria-label="Perkecil"
+              title="Perkecil"
+              disabled={zoom <= 50}
+              onClick={() => setZoom(zoom - 25)}
+            >
+              <Minus />
+            </button>
+            <button
+              aria-label="Pas lebar"
+              title="Pas lebar"
+              onClick={() => {
+                setZoom(100);
+                scroller.current?.scrollTo(0, 0);
+              }}
+            >
+              <ScanLine />
+              {zoom}%
+            </button>
+            <button
+              aria-label="Perbesar"
+              title="Perbesar"
+              disabled={zoom >= 300}
+              onClick={() => setZoom(zoom + 25)}
+            >
+              <Plus />
+            </button>
+            <button
+              aria-label={full ? "Keluar layar penuh" : "Layar penuh"}
+              title={full ? "Keluar layar penuh" : "Layar penuh"}
+              onClick={() => {
+                if (full) {
+                  exitFull();
+                  return;
+                }
+                setFull(true);
+                void viewer.current?.requestFullscreen?.().catch(() => {});
+              }}
+            >
+              {full ? <Minimize /> : <Maximize />}
+            </button>
+          </div>
+          <a
+            href={book.url}
+            onClick={() => setDownloaded(true)}
+            download={label(item) + "-r" + item.revision_no + ".pdf"}
+          >
             Unduh buku PDF
           </a>
         </div>
         {editable && (
           <div className="toolbar">
+            <button
+              aria-pressed={!tool}
+              onClick={() => setTool(null)}
+              title="Geser halaman tanpa menandai"
+            >
+              <Hand />
+              Baca
+            </button>
             {(Object.keys(tools) as (keyof typeof tools)[]).map((t) => {
               const [title, Icon] = tools[t];
               return (
                 <button
                   key={t}
                   aria-pressed={tool === t}
-                  onClick={() => setTool(t)}
+                  onClick={() => {
+                    setTool(t);
+                    if (t === "HIGHLIGHT") setColor("gold");
+                    else if (tool === "HIGHLIGHT") setColor("teal");
+                  }}
                 >
                   <Icon />
                   {title}
@@ -399,10 +559,21 @@ export function Workspace({
             })}
             <button
               disabled={blocked || !marks.length}
-              onClick={() => update(marks.slice(0, -1))}
+              onClick={() =>
+                update(marks.slice(0, -1), [...redo, marks.at(-1)!])
+              }
             >
               <Undo2 />
               Urungkan
+            </button>
+            <button
+              disabled={blocked || !redo.length}
+              onClick={() =>
+                update([...marks, redo.at(-1)!], redo.slice(0, -1))
+              }
+            >
+              <Redo2 />
+              Ulangi
             </button>
             <div className="row">
               {(Object.keys(palette) as Color[]).map((c) => (
@@ -418,67 +589,263 @@ export function Workspace({
             </div>
           </div>
         )}
-        <div className="folio">
-          {image ? (
-            <>
-              <img src={image} alt={"Buku halaman " + page} />
-              <svg
-                aria-label="Kanvas anotasi"
-                viewBox="0 0 1000 1415"
-                preserveAspectRatio="none"
-                style={{ touchAction: editable ? "none" : "auto" }}
-                onPointerDown={(e) => {
-                  if (
-                    !editable ||
-                    blocked ||
-                    !e.isPrimary ||
-                    marks.length >= 60
-                  )
-                    return;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  setStroke({ page, kind: tool, color, points: [position(e)] });
-                }}
-                onPointerMove={(e) => {
-                  if (stroke && e.isPrimary && stroke.points.length < 399)
+        <div
+          ref={scroller}
+          className="paper-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Halaman buku"
+        >
+          <div
+            className="folio"
+            style={{ width: zoom + "%", aspectRatio: String(aspect) }}
+          >
+            {image ? (
+              <>
+                <img
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    setAspect(img.naturalWidth / img.naturalHeight);
+                    setLoaded(true);
+                  }}
+                  onError={() => {
+                    setImage("");
+                    setImageError(true);
+                  }}
+                  src={image}
+                  alt={"Buku halaman " + page}
+                />
+                <svg
+                  aria-label="Kanvas anotasi"
+                  viewBox="0 0 1000 1415"
+                  preserveAspectRatio="none"
+                  style={{
+                    touchAction: editable && tool ? "none" : "auto",
+                    cursor: editable && tool ? "crosshair" : "auto",
+                  }}
+                  onPointerDown={(e) => {
+                    if (
+                      !editable ||
+                      !tool ||
+                      !loaded ||
+                      e.button !== 0 ||
+                      busy ||
+                      !e.isPrimary ||
+                      marks.length >= 60
+                    )
+                      return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
                     setStroke({
-                      ...stroke,
-                      points: [...stroke.points, position(e)],
+                      page,
+                      kind: tool,
+                      color,
+                      points: [position(e)],
                     });
-                }}
-                onPointerCancel={() => setStroke(undefined)}
-                onPointerUp={(e) => {
-                  if (!stroke || !e.isPrimary) return;
-                  update([
-                    ...marks,
-                    { ...stroke, points: [...stroke.points, position(e)] },
-                  ]);
-                  setStroke(undefined);
-                }}
-              >
-                {active
-                  .filter((m) => m.page === page)
-                  .map((m, i) => (
-                    <Ink key={i} mark={m} />
-                  ))}
-              </svg>
-            </>
-          ) : (
-            <p>
-              {imageError
-                ? "Gambar tidak tersedia. Unduh buku untuk pemeriksaan manual."
-                : "Memuat halaman…"}
-            </p>
-          )}
+                  }}
+                  onPointerMove={(e) => {
+                    if (stroke && e.isPrimary && stroke.points.length < 399)
+                      setStroke({
+                        ...stroke,
+                        points: [...stroke.points, position(e)],
+                      });
+                  }}
+                  onPointerCancel={() => setStroke(undefined)}
+                  onPointerUp={(e) => {
+                    if (!stroke || !e.isPrimary) return;
+                    update([
+                      ...marks,
+                      { ...stroke, points: [...stroke.points, position(e)] },
+                    ]);
+                    setStroke(undefined);
+                  }}
+                >
+                  {active
+                    .filter((m) => m.page === page)
+                    .map((m, i) => (
+                      <Ink key={i} mark={m} />
+                    ))}
+                </svg>
+              </>
+            ) : (
+              <p>
+                {imageError
+                  ? "Gambar tidak tersedia. Unduh buku untuk pemeriksaan manual."
+                  : "Memuat halaman…"}
+              </p>
+            )}
+          </div>
         </div>
+        {full && error && <p role="alert">{error}</p>}
+        {!!hints.length && (
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={showSop}
+              onChange={(e) => setShowSop(e.target.checked)}
+            />
+            Tampilkan sorotan SOP sementara
+          </label>
+        )}
         {editable && (
           <p className="hint">
             Paraf dan anotasi tidak memberikan persetujuan. {marks.length}/60
-            tanda.
+            tanda.{" "}
+            {saving
+              ? "Menyimpan…"
+              : dirty
+                ? "Belum tersimpan"
+                : version.current
+                  ? "Tersimpan"
+                  : ""}
           </p>
         )}
       </div>
       <div className="desk-side">
         {error && <p role="alert">{error}</p>}
+        {secret && !data.outcome && (
+          <section>
+            <h3>
+              {data.forwarded_at
+                ? "Diteruskan ke Direktur"
+                : "Pemeriksaan Sekretaris"}
+            </h3>
+            {!state.verified && (
+              <>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={busy || (!loaded && !downloaded)}
+                    onChange={(e) => setChecked(e.target.checked)}
+                  />
+                  Saya sudah memeriksa PIC, Manajer, bukti persetujuan,
+                  kelengkapan dan urutan halaman buku PDF.
+                </label>
+                <button
+                  className="primary"
+                  disabled={!checked || (!loaded && !downloaded) || blocked}
+                  onClick={() =>
+                    perform(async () => {
+                      await api("proposals/" + item.id + "/verify", {
+                        revision: item.revision,
+                        confirmed: true,
+                        bookHash: book.hash,
+                      });
+                      await refresh();
+                    })
+                  }
+                >
+                  <FileCheck2 />
+                  Verifikasi proposal
+                </button>
+                <p>
+                  Penerimaan tercatat saat verifikasi atau saat permintaan
+                  koreksi dikirim.
+                </p>
+              </>
+            )}
+            {state.verified && !data.forwarded_at && (
+              <p role="status">Verifikasi Sekretaris tercatat.</p>
+            )}
+            {state.verified && !data.forwarded_at && (
+              <>
+                {!forward ? (
+                  <button
+                    className="primary"
+                    disabled={blocked}
+                    onClick={() => setForward(true)}
+                  >
+                    Teruskan ke Direktur
+                  </button>
+                ) : (
+                  <>
+                    <p>
+                      Periksa kelengkapan, koreksi dan bukti. Catatan akan
+                      dikunci. AI {ai?.status}.
+                    </p>
+                    <button
+                      className="primary"
+                      disabled={blocked}
+                      onClick={() =>
+                        perform(async () => {
+                          await send("FORWARD", {
+                            version: version.current,
+                            confirmed: true,
+                            aiStatus: ai?.status,
+                            policyVersion: ai?.policyVersion,
+                          });
+                          finish("Buku diteruskan ke Direktur.");
+                        })
+                      }
+                    >
+                      Konfirmasi penerusan
+                    </button>
+                    <button onClick={() => setForward(false)}>Batal</button>
+                  </>
+                )}
+              </>
+            )}
+            {!forward && !data.forwarded_at && (
+              <Correction
+                item={item}
+                busy={blocked}
+                submit={(reason) =>
+                  perform(async () => {
+                    await api("proposals/" + item.id + "/correction", {
+                      revision: item.revision,
+                      reason,
+                    });
+                    finish("Koreksi diminta. Verifikasi baru diperlukan.");
+                  })
+                }
+              />
+            )}
+            {state.verified && received && !printed && (
+              <details>
+                <summary>Catat cetak kertas</summary>
+                <p>
+                  Cetak PDF yang diunduh. Konfirmasi hanya setelah cetak
+                  selesai.
+                </p>
+                <button
+                  disabled={blocked}
+                  onClick={() =>
+                    perform(async () => {
+                      await send("PRINTED", { confirmed: true });
+                      await refresh();
+                    })
+                  }
+                >
+                  Konfirmasi sudah dicetak
+                </button>
+              </details>
+            )}
+          </section>
+        )}
+        <details>
+          <summary>Detail dan persetujuan awal</summary>
+          {facts}
+        </details>
+        <section className="manifest">
+          <h3>Urutan lampiran</h3>
+          {book.ranges.map(([first, last], i) => (
+            <button
+              key={item.files[i].id}
+              aria-current={page >= first && page <= last ? "page" : undefined}
+              onClick={() => {
+                setPage(first);
+                viewer.current?.scrollIntoView({ block: "nearest" });
+              }}
+            >
+              Hal. {first === last ? first : first + "–" + last} ·{" "}
+              {item.files[i].filename}
+            </button>
+          ))}
+          <details>
+            <summary>SHA-256 buku</summary>
+            <code>{book.hash}</code>
+          </details>
+        </section>
         {data.outcome && (
           <section className="decision-note">
             <h3>
@@ -635,6 +1002,56 @@ export function Workspace({
         {ai && (
           <section>
             <h3>Bantuan AI lokal</h3>
+            {ai.findings && (
+              <>
+                <strong>SOP pemeriksaan · {ai.findings.length} aturan</strong>
+                <p className="hint">
+                  Sorotan kuning hanya pratinjau. Periksa halaman asli dan pilih
+                  kutipan untuk menyimpan sorotan.
+                </p>
+                {ai.findings.map((r) => (
+                  <div className="sop-entry" key={r.id}>
+                    <strong>
+                      {r.name} · v{r.version}
+                    </strong>
+                    <p>{r.instruction}</p>
+                    {r.kind === "CHECKLIST" ? (
+                      <small>Pemeriksaan manual</small>
+                    ) : ai.status !== "READY" ? (
+                      <small>Periksa secara manual</small>
+                    ) : r.kind === "EXCLUDE" ? (
+                      <small>
+                        {r.count} baris dikecualikan dari kutipan AI
+                      </small>
+                    ) : !r.count ? (
+                      <p className={r.kind === "REQUIRED" ? "warn" : "hint"}>
+                        {r.kind === "REQUIRED"
+                          ? "Perlu diperiksa · kata kunci tidak terbaca. Cek dokumen asli."
+                          : "Tidak ditemukan pada teks yang tersedia."}
+                      </p>
+                    ) : (
+                      <>
+                        <small>
+                          {r.count} baris cocok
+                          {r.count > r.matches.length
+                            ? " · ditampilkan 6 pertama"
+                            : ""}
+                        </small>
+                        {r.matches.map((l, i) => (
+                          <button
+                            key={i}
+                            className="suggestion"
+                            onClick={() => suggest(l)}
+                          >
+                            Hal. {l.page} · {l.quote}
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
             {ai.status === "UNAVAILABLE" ? (
               <p className="warn">
                 AI UNAVAILABLE · Tinjau seluruh isi buku secara manual.
@@ -700,7 +1117,11 @@ export function Workspace({
                       required
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Contoh · sorot total"
+                      placeholder={
+                        ai.findings
+                          ? "Apa SOP yang berlaku?"
+                          : "Contoh · sorot total"
+                      }
                     />
                   </label>
                   <button className="secondary" disabled={blocked}>
@@ -709,7 +1130,7 @@ export function Workspace({
                 </form>
                 {answer && (
                   <div aria-live="polite">
-                    <p>{answer.text}</p>
+                    <p className="whitespace-pre-line">{answer.text}</p>
                     {answer.citations.map((l, i) => (
                       <button
                         key={i}
@@ -733,7 +1154,11 @@ export function Workspace({
                     <p>{target.quote}</p>
                     {editable && (
                       <button
-                        disabled={blocked}
+                        disabled={
+                          blocked ||
+                          marks.length >= 60 ||
+                          target.quote.length > 300
+                        }
                         onClick={() => {
                           update([...marks, aiMark(target, color)]);
                           setTarget(undefined);
@@ -746,86 +1171,6 @@ export function Workspace({
                       Tutup pratinjau
                     </button>
                   </div>
-                )}
-              </>
-            )}
-          </section>
-        )}
-        {secret && !data.outcome && (
-          <section>
-            <h3>
-              {data.forwarded_at
-                ? "Diteruskan ke Direktur"
-                : "Pemeriksaan Sekretaris"}
-            </h3>
-            {!received && (
-              <button
-                className="secondary"
-                disabled={blocked}
-                onClick={() =>
-                  perform(async () => {
-                    await send("RECEIVED", { confirmed: true });
-                    await refresh();
-                  })
-                }
-              >
-                Konfirmasi penerimaan
-              </button>
-            )}
-            {received && !printed && (
-              <details>
-                <summary>Catat cetak kertas</summary>
-                <p>
-                  Cetak PDF yang diunduh. Konfirmasi hanya setelah cetak
-                  selesai.
-                </p>
-                <button
-                  disabled={blocked}
-                  onClick={() =>
-                    perform(async () => {
-                      await send("PRINTED", { confirmed: true });
-                      await refresh();
-                    })
-                  }
-                >
-                  Konfirmasi sudah dicetak
-                </button>
-              </details>
-            )}
-            {received && !data.forwarded_at && (
-              <>
-                {!forward ? (
-                  <button
-                    className="primary"
-                    disabled={blocked}
-                    onClick={() => setForward(true)}
-                  >
-                    Teruskan ke Direktur
-                  </button>
-                ) : (
-                  <>
-                    <p>
-                      Periksa kelengkapan, koreksi dan bukti. Catatan akan
-                      dikunci. AI {ai?.status}.
-                    </p>
-                    <button
-                      className="primary"
-                      disabled={blocked}
-                      onClick={() =>
-                        perform(async () => {
-                          await send("FORWARD", {
-                            version: version.current,
-                            confirmed: true,
-                            aiStatus: ai?.status,
-                          });
-                          finish("Buku diteruskan ke Direktur.");
-                        })
-                      }
-                    >
-                      Konfirmasi penerusan
-                    </button>
-                    <button onClick={() => setForward(false)}>Batal</button>
-                  </>
                 )}
               </>
             )}
@@ -880,7 +1225,9 @@ export function Workspace({
                       Keputusan kertas sudah diterima
                     </label>
                     <label>
-                      Pindaian PDF contoh (opsional)
+                      {localMode
+                        ? "Pindaian PDF (opsional)"
+                        : "Pindaian PDF contoh (opsional)"}
                       <input
                         type="file"
                         accept=".pdf"
@@ -909,6 +1256,7 @@ export function Workspace({
                       await send("DECIDE", {
                         version: version.current,
                         outcome: decision,
+                        policyVersion: ai?.policyVersion,
                         confirmed: true,
                         reason,
                         method: paper ? "PAPER" : "ELECTRONIC",

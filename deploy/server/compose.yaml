@@ -43,6 +43,8 @@ services:
     command: ["sh", "-ec", "node scripts/migrate.ts --pilot && node deploy/server/check.ts prepare"]
   web:
     <<: *app
+    environment:
+      DAT_DEMO_PICKER: "1"
     build:
       context: ../..
       dockerfile: deploy/server/Dockerfile

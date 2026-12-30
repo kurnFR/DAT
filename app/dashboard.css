@@ -3,7 +3,7 @@
   --brand: #102841;
   --accent: #006e63;
   --surface: #fff;
-  --muted: #f5f7fa;
+  --muted: #f4f6f9;
   --secondary: #5874c3;
 }
 [data-theme="Midnight"] {
@@ -49,8 +49,8 @@
   --secondary: #4165ae;
 }
 :root {
-  --sub: #52657a;
-  --ink: #14263e;
+  --sub: #566578;
+  --ink: #152134;
   --teal: var(--accent);
 }
 :root[data-dark="true"] {
@@ -91,15 +91,6 @@ body {
 }
 [data-font="serif"] body {
   font-family: Georgia, serif;
-}
-nav {
-  background: var(--brand);
-}
-nav .wrap {
-  gap: 26px;
-}
-.tabs {
-  gap: 20px;
 }
 :root[data-dark="true"]
   :is(
@@ -165,9 +156,6 @@ nav .wrap {
   ) {
   color: var(--ink);
 }
-:root[data-dark="true"] :is(.profile p, .tabs button) {
-  color: #e3edf9;
-}
 :root[data-dark="true"] input::placeholder {
   color: var(--sub);
 }
@@ -208,7 +196,7 @@ nav .wrap {
   display: grid;
   gap: 4px;
   position: sticky;
-  top: 18px;
+  top: 6rem;
 }
 .dashboard aside :is(a, button) {
   border-radius: 8px;
@@ -219,7 +207,7 @@ nav .wrap {
   white-space: nowrap;
 }
 .dashboard aside :is(a, button):hover,
-.dashboard aside a:first-child {
+.dashboard aside a:focus-visible {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   color: var(--accent);
 }
@@ -364,7 +352,7 @@ nav .wrap {
   background: var(--accent);
   border-radius: 4px 4px 0 0;
   position: relative;
-  transition: height 0.4s;
+  transform-origin: bottom;
 }
 .barpair span {
   position: absolute;
@@ -379,14 +367,14 @@ nav .wrap {
   align-items: center;
   margin: 18px 0;
 }
-.ring {
+.sla-ring {
   width: 108px;
   aspect-ratio: 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
 }
-.ring b {
+.sla-ring b {
   display: grid;
   place-items: center;
   width: 80%;
@@ -553,10 +541,6 @@ nav .wrap {
     flex-wrap: wrap;
     position: static;
   }
-  nav .wrap,
-  .tabs {
-    gap: 12px;
-  }
 }
 @media (max-width: 900px) {
   .kpis {
@@ -575,30 +559,8 @@ nav .wrap {
   .row-actions.shown {
     display: block;
   }
-  nav .wrap {
-    flex-wrap: wrap;
-    height: auto;
-    padding-top: 12px;
-    justify-content: space-between;
-  }
-  .tabs {
-    order: 3;
-    flex-basis: 100%;
-    height: 48px;
-  }
 }
 @media (max-width: 620px) {
-  .tabs {
-    font-size: 12px;
-    justify-content: space-between;
-    gap: 6px;
-    overflow-x: auto;
-  }
-  .tabs button {
-    gap: 5px;
-    white-space: nowrap;
-  }
-  .tabs button svg,
   .dashboard aside span {
     display: none;
   }

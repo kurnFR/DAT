@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$(realpath "$0")")/../.."
+source deploy/server/local.sh
+compose() { docker compose -p dat-standalone -f deploy/standalone/compose.yaml "$@"; }
+check() {
+  for service in db clam mailbox web worker; do
+    test "$(docker inspect --format '{{.State.Health.Status}}' "$(compose ps -q "$service")")" = healthy ||
+      { echo "$service unhealthy" >&2; return 1; }
+  done
+  compose exec -T web node scripts/standalone-check.ts
+  curl --fail --silent --show-error --max-time 8 http://127.0.0.1:3210/api/health
+  echo
+}
+case ${1:-} in
+  up)
+    release_running_pair
+    node deploy/standalone/configure.mjs
+    compose build web
+    compose up -d --wait --wait-timeout 300 db clam mailbox
+    compose run --rm -T setup
+    compose up -d --wait --wait-timeout 100 web worker
+    check
+    ;;
+  check) compose ps; check ;;
+  bootstrap)
+    compose run --rm --no-deps -T setup node scripts/bootstrap.ts
+    ;;
+  reset-admin)
+    [[ ${2:-} == --invalidate-credentials ]] || { echo 'Revokes all ADMIN credentials. Supply --invalidate-credentials to proceed.' >&2; exit 2; }
+    compose run --rm --no-deps -T setup node scripts/bootstrap.ts --reset
+    ;;
+  schedule)
+    dir="$HOME/.local/share/dat-standalone"
+    units="$HOME/.config/systemd/user"
+    mkdir -p "$dir" "$units"
+    if [[ ! -e $dir/project ]]; then ln -s "$PWD" "$dir/project"; fi
+    [[ "$dir/project" -ef "$PWD" ]] || { echo "Check $dir/project" >&2; exit 1; }
+    install -m 600 deploy/standalone/dat-standalone-backup.{service,timer} "$units/"
+    systemctl --user daemon-reload
+    systemctl --user enable --now dat-standalone-backup.timer
+    systemctl --user start dat-standalone-backup.service
+    ;;
+  stop) compose stop worker web mailbox clam db ;;
+  backup) exec deploy/server/backup --standalone ;;
+  test) exec deploy/standalone/test ;;
+  *) echo "Usage: $0 up|check|bootstrap|reset-admin|test|backup|schedule|stop" >&2; exit 2 ;;
+esac

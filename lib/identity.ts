@@ -1,6 +1,9 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { digest, passwordHash, type DB } from "./db.ts";
+import { demoPickerEnabled } from "./demo-mode.ts";
+import { matchesDemoAccount } from "./demo-accounts.ts";
+import { acceptOtp } from "./standalone.ts";
+import { standalone, digest, passwordHash, type DB } from "./db.ts";
 import { check } from "./intake.ts";
 import { matches } from "./signatures.ts";
 
@@ -39,6 +42,7 @@ async function issue(
 
 // Only the local operator process can invoke provisioning and recovery.
 export async function operate(db: DB, raw: unknown) {
+  check(!standalone);
   const cmd = z
     .discriminatedUnion("action", [
       z.strictObject({
@@ -239,10 +243,15 @@ export async function local(db: DB, input: unknown) {
       [id],
     )
   ).rows[0];
-  if (!u || u.locked) return;
+  if (!u || u.locked) {
+    if (standalone) await passwordHash(password, randomBytes(16));
+    return;
+  }
   if (
     !timingSafeEqual(await passwordHash(password, u.salt), u.password_hash) ||
-    (u.require_mfa && !(await consume(db, id, "MFA", mfa ?? "")))
+    (standalone
+      ? !(await acceptOtp(db, u, mfa ?? ""))
+      : u.require_mfa && !(await consume(db, id, "MFA", mfa ?? "")))
   ) {
     await db.query(
       "UPDATE users SET failures=(failures+1)%5,locked_until=CASE WHEN failures>=4 THEN now()+interval '5 minutes' END WHERE id=$1",
@@ -363,5 +372,32 @@ export async function session(db: DB, id: string, via?: string) {
     [digest(token), id, via],
   );
   await log(db, id, "LOGIN", via);
+  return token;
+}
+
+// A demo session is never MFA evidence. Keep its storage namespace distinct
+// even from a regular password login by the same synthetic user.
+export function sessionKey(token: string) {
+  return (token.startsWith("demo.") ? "demo:" : "") + digest(token);
+}
+export async function startDemo(db: DB, raw: unknown) {
+  check(demoPickerEnabled(), 404, "Demo tidak tersedia.");
+  const { id } = z.strictObject({ id: account }).parse(raw);
+  const user = (
+    await db.query(
+      `SELECT id,role,dept FROM users
+    WHERE id=$1 AND active AND local_enabled AND (locked_until IS NULL OR locked_until<=now())
+    AND current_database()='dat_pilot' AND current_setting('cluster_name')='dat-pilot'
+    FOR SHARE`,
+      [id],
+    )
+  ).rows[0];
+  check(user && matchesDemoAccount(user), 403, "Akun demo tidak tersedia.");
+  const token = "demo." + secret();
+  await db.query(
+    "INSERT INTO sessions(digest,actor,expires_at,mfa_verified) VALUES($1,$2,now()+interval '8 hours',false)",
+    [sessionKey(token), id],
+  );
+  await log(db, id, "DEMO_START");
   return token;
 }

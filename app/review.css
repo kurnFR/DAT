@@ -1,0 +1,254 @@
+/* The proposal stays open from first inspection through hand-off. */
+.sheet.review-sheet {
+  inset: 0;
+  margin: auto;
+  width: min(900px, 96vw);
+  height: fit-content;
+  max-height: 92dvh;
+  border-radius: 18px;
+  box-shadow: 0 20px 80px #04172b40;
+  overscroll-behavior: contain;
+}
+.review-sheet header {
+  gap: 14px;
+  flex-wrap: nowrap;
+  padding-block: 16px;
+  margin-bottom: 16px;
+}
+.review-sheet header > div {
+  min-width: 0;
+}
+.review-sheet header button {
+  flex: none;
+}
+.review-sheet header h2 {
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.25;
+}
+.review-sheet .stack > .row {
+  flex-wrap: wrap;
+}
+.review-sheet .correction summary {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--teal);
+  cursor: pointer;
+  font-weight: 600;
+}
+.review-sheet .correction form {
+  margin-top: 10px;
+}
+.review-sheet textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+}
+.sheet.review-sheet:has(.desk) {
+  width: min(1560px, 97vw);
+  height: 95dvh;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px 16px;
+  overflow: hidden;
+}
+.review-sheet:has(.desk) header {
+  flex-shrink: 0;
+}
+.review-sheet:has(.desk) header h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.review-sheet .desk {
+  min-height: 0;
+  flex: 1;
+  align-items: stretch;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 450px);
+}
+.review-sheet .desk-side {
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+  min-width: 0;
+  padding: 2px 6px 10px 2px;
+}
+.review-sheet .desk-side > details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.review-sheet details[open] summary {
+  margin-bottom: 10px;
+}
+.review-sheet .manifest {
+  gap: 5px;
+}
+.review-sheet .manifest button {
+  text-align: left;
+  padding: 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.review-sheet .manifest button[aria-current] {
+  background: var(--soft);
+  font-weight: 700;
+}
+.review-sheet .viewer {
+  position: static;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.review-sheet .viewer > .row,
+.review-sheet .toolbar {
+  margin: 0;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.review-sheet .viewer > .row .row {
+  gap: 4px;
+}
+.review-sheet .viewer > .row button {
+  padding: 7px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.review-sheet .toolbar button:not(.swatch) {
+  min-height: 35px;
+}
+.review-sheet .toolbar .row {
+  padding: 4px;
+}
+.review-sheet .paper-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #dbe4eb;
+  padding: 12px;
+  border-radius: 10px;
+}
+.review-sheet .folio {
+  margin: 0 auto;
+  box-shadow: 0 3px 14px #0f24351c;
+}
+.review-sheet .folio p {
+  padding: 16px;
+  color: #183449;
+}
+.review-sheet .viewer.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: var(--muted);
+  padding: 14px;
+  width: 100%;
+  height: 100dvh;
+}
+.review-sheet:has(.is-full) :is(header, .desk-side) {
+  visibility: hidden;
+}
+:root[data-dark="true"] .review-sheet {
+  --muted: #162638;
+  --soft: #17443f;
+  --teal: #69e5ce;
+}
+:root[data-dark="true"] .review-sheet .paper-scroll {
+  background: #0c1824;
+}
+:root[data-dark="true"] .review-sheet .toolbar button:not(.swatch) {
+  background: #213549;
+}
+:root[data-dark="true"]
+  .review-sheet
+  .toolbar
+  button[aria-pressed="true"]:not(.swatch) {
+  background: #13473f;
+}
+:root[data-dark="true"] .review-sheet .toolbar .swatch[aria-pressed="true"] {
+  outline-color: white;
+}
+.review-sheet :is(summary, button, a, .paper-scroll):focus-visible {
+  outline: 3px solid #20ac99;
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .review-sheet :is(button:not(:disabled), a, summary),
+  .record {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      box-shadow 0.15s,
+      filter 0.15s;
+  }
+  .review-sheet :is(button:not(.primary, .swatch):enabled, a, summary):hover {
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--teal);
+  }
+  .review-sheet .primary:enabled:hover {
+    filter: brightness(1.12);
+    box-shadow: 0 3px 10px #0b695431;
+  }
+  .review-sheet .swatch:hover {
+    outline: 2px solid var(--teal);
+  }
+  .record:hover {
+    box-shadow: inset 0 0 0 1px var(--teal);
+  }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  .sheet.review-sheet:has(.desk) {
+    padding: 0 12px 12px;
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    overflow: auto;
+    display: block;
+  }
+  .review-sheet .desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .review-sheet .desk-side {
+    overflow: visible;
+    padding: 1px;
+  }
+  .review-sheet .desk .viewer:not(.is-full) {
+    height: min(76dvh, 900px);
+    min-height: 495px;
+  }
+  .review-sheet .desk .viewer.is-full {
+    overflow: auto;
+    padding: 8px;
+  }
+  .review-sheet header {
+    padding-block: 10px;
+    margin-bottom: 10px;
+  }
+  .review-sheet .viewer > .row,
+  .review-sheet .toolbar {
+    gap: 4px;
+  }
+  .review-sheet .toolbar button:not(.swatch) {
+    padding: 5px;
+  }
+  .review-sheet .paper-scroll {
+    padding: 5px;
+    min-height: 140px;
+  }
+  .review-sheet:has(.is-full) {
+    overflow: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-sheet :is(button, a, summary),
+  .record {
+    transition: none !important;
+  }
+}

@@ -1,14 +1,9 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import {
-  CheckCircle2,
-  FileCheck2,
-  FileText,
-  Clock3,
-  Download,
-} from "lucide-react";
+import { CheckCircle2, FileText, Clock3, Download } from "lucide-react";
 import { Detail, date, errorText, label, api } from "../lib/client";
 
+import { Correction } from "./correction";
 import { Workspace, pendingLabels } from "./workspace";
 import { Distribution } from "./distribution";
 import { Sheet } from "./ui/dialog";
@@ -74,11 +69,10 @@ export function Review({
   finish: (s: string) => void;
 }) {
   const flush = useRef<(() => Promise<boolean>) | null>(null);
-  const [received, setReceived] = useState(item.received);
+
   const reviewer =
     canVerify || ["DIRECTOR", "RECORDER", "CONTROL"].includes(user.role);
-  const [checked, setChecked] = useState(false),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [book, setBook] = useState<{
     url: string;
@@ -86,8 +80,7 @@ export function Review({
     pages: number;
     ranges: [number, number][];
   }>();
-  const [downloaded, setDownloaded] = useState(false);
-  const ready = book && (navigator.pdfViewerEnabled || downloaded);
+
   useEffect(
     () => () => {
       if (book) URL.revokeObjectURL(book.url);
@@ -134,51 +127,83 @@ export function Review({
   }
   return (
     <Sheet
+      className="review-sheet"
       title={item.title}
       subtitle={label(item) + " / Revisi " + item.revision_no}
       close={async () => {
         if (!flush.current || (await flush.current())) close();
       }}
     >
-      {book && item.verified ? (
+      {book ? (
         <Workspace
           item={item}
           user={user}
           book={book}
+          facts={<ProposalFacts item={item} />}
           finish={finish}
           flush={flush}
         />
       ) : (
         <div className="stack">
-          <Status done={item.verified} correcting={!!item.reason} item={item} />
+          <div className="row justify-between">
+            <Status
+              done={item.verified}
+              correcting={!!item.reason}
+              item={item}
+            />
+            {reviewer && !item.reason && (
+              <button className="primary" disabled={busy} onClick={openBook}>
+                <FileText />
+                {busy ? "Menyiapkan buku…" : "Buka buku PDF"}
+              </button>
+            )}
+          </div>
+          {error && <p role="alert">{error}</p>}
+          {item.overview && (
+            <section className="book">
+              <h3>Administrator · Hanya baca</h3>
+              {item.overview.book && (
+                <a download href={"/api/admin/book/" + item.revision}>
+                  <Download />
+                  Unduh buku PDF
+                </a>
+              )}
+              {item.distribution?.stamped && item.outcome === "APPROVED" && (
+                <a download href={"/api/admin/final/" + item.revision}>
+                  <Download />
+                  Unduh hasil persetujuan
+                </a>
+              )}
+              {item.overview.reason && (
+                <p>Alasan Direktur · {item.overview.reason}</p>
+              )}
+              {item.overview.events?.map((ev, i) => (
+                <div className="timeline" key={i}>
+                  <strong>
+                    {
+                      (
+                        {
+                          RECEIVED: "Diterima",
+                          PRINTED: "Dicetak",
+                          FORWARDED: "Diteruskan",
+                          DECIDED: "Diputuskan",
+                          REVOKED: "Dicabut",
+                        } as Record<string, string>
+                      )[ev.event]
+                    }{" "}
+                    · {ev.actor}
+                  </strong>
+                  <p>{date(ev.at)}</p>
+                </div>
+              ))}
+            </section>
+          )}
           <Distribution
             item={item}
             secretary={canVerify}
             resubmit={correct}
             finish={finish}
           />
-          {canVerify && !item.forwarded && !received && !item.reason && (
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await api("proposals/" + item.id + "/receive", {
-                    revision: item.revision,
-                    confirmed: true,
-                  });
-                  setReceived(true);
-                } catch (e) {
-                  setError(errorText(e));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              Konfirmasi penerimaan
-            </button>
-          )}
           {item.reason && (
             <div className="book">
               <h3>Permintaan koreksi</h3>
@@ -207,31 +232,28 @@ export function Review({
               ))}
             </div>
           )}
-          <dl>
-            {[
-              ["Nomor proposal", item.number],
-              ["Kategori", item.category],
-              ["PIC", item.owner],
-              ["Manajer", item.manager_name],
-              ["Dikirim oleh", item.sender],
-              ["Waktu kirim", date(item.created_at)],
-            ].map(([key, value]) => (
-              <div key={key}>
-                <dt>{key}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div>
-            <h3>Persetujuan awal</h3>
-            <p>
-              {item.evidence.reference ||
-                item.evidence.approvalChain
-                  ?.filter((a) => a.status === "APPROVED")
-                  .map((a) => a.actorId + " · " + a.evidenceRef)
-                  .join(" / ")}
-            </p>
-          </div>
+          <ProposalFacts item={item} />
+          {canVerify && (
+            <Correction
+              item={item}
+              busy={busy}
+              submit={async (reason) => {
+                setBusy(true);
+                setError("");
+                try {
+                  await api("proposals/" + item.id + "/correction", {
+                    revision: item.revision,
+                    reason,
+                  });
+                  finish("Koreksi diminta. Verifikasi baru diperlukan.");
+                } catch (e) {
+                  setError(errorText(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          )}
           <div>
             <h3>Dokumen dan lampiran</h3>
             {item.files.map((f) => (
@@ -247,59 +269,6 @@ export function Review({
               </a>
             ))}
           </div>
-          {reviewer && !item.reason && (
-            <section className="book">
-              <h3>Buku proposal</h3>
-              {!book ? (
-                <>
-                  <p>
-                    {item.verified
-                      ? "Buka buku dan riwayat tinjauan."
-                      : "Periksa seluruh halaman dan lampiran sebelum mengonfirmasi."}
-                  </p>
-                  <button className="file" disabled={busy} onClick={openBook}>
-                    <FileText />
-                    {busy ? "Menyiapkan buku…" : "Buka buku PDF"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p>
-                    {book.pages} halaman · Revisi {item.revision_no}
-                  </p>
-                  <ol>
-                    {book.ranges.map(([first, last], i) => (
-                      <li key={item.files[i].id}>
-                        Hal. {first === last ? first : first + "–" + last} ·{" "}
-                        {item.files[i].filename}
-                      </li>
-                    ))}
-                  </ol>
-                  {navigator.pdfViewerEnabled ? (
-                    <iframe src={book.url} title="Pratinjau buku proposal" />
-                  ) : (
-                    <p className="book-notice">
-                      Pratinjau tidak tersedia di browser ini. Unduh dan periksa
-                      buku PDF sebelum mengonfirmasi.
-                    </p>
-                  )}
-                  <a
-                    href={book.url}
-                    onClick={() => setDownloaded(true)}
-                    download={label(item) + "-r" + item.revision_no + ".pdf"}
-                  >
-                    <Download />
-                    Unduh buku PDF
-                  </a>
-                  <details>
-                    <summary>SHA-256 buku</summary>
-                    <code>{book.hash}</code>
-                  </details>
-                </>
-              )}
-              {error && <p role="alert">{error}</p>}
-            </section>
-          )}
           <div>
             <h3>Riwayat</h3>
             {item.history.map((h) => (
@@ -318,80 +287,53 @@ export function Review({
               </div>
             ))}
           </div>
-          {canVerify &&
-            !item.forwarded &&
-            !item.reason &&
-            item.channel === "MANUAL" && (
-              <details>
-                <summary>Minta koreksi berkas</summary>
-                <form
-                  className="stack"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    setBusy(true);
-                    setError("");
-                    try {
-                      await api("proposals/" + item.id + "/correction", {
-                        revision: item.revision,
-                        reason: new FormData(e.currentTarget).get("reason"),
-                      });
-                      finish("Koreksi diminta. Verifikasi baru diperlukan.");
-                    } catch (err) {
-                      setError(errorText(err));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  <label>
-                    Alasan koreksi
-                    <input required maxLength={500} name="reason" />
-                  </label>
-                  <button disabled={busy} className="secondary">
-                    Kirim permintaan koreksi
-                  </button>
-                </form>
-              </details>
-            )}
-          {canVerify && !item.reason && !item.verified && (
-            <>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  disabled={!ready || busy}
-                  checked={checked}
-                  onChange={(e) => setChecked(e.target.checked)}
-                />
-                Saya sudah memeriksa PIC, Manajer, bukti persetujuan,
-                kelengkapan dan urutan halaman buku PDF.
-              </label>
-              <button
-                className="primary"
-                disabled={!ready || !checked || busy}
-                onClick={async () => {
-                  if (!ready || !book) return;
-                  setBusy(true);
-                  try {
-                    await api("proposals/" + item.id + "/verify", {
-                      revision: item.revision,
-                      confirmed: true,
-                      bookHash: book.hash,
-                    });
-                    finish("Verifikasi Sekretaris tercatat.");
-                  } catch (e) {
-                    setError(errorText(e));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <FileCheck2 />
-                Verifikasi proposal
-              </button>
-            </>
-          )}
         </div>
       )}
     </Sheet>
+  );
+}
+
+export function ProposalFacts({
+  item,
+}: {
+  item: Pick<
+    Detail,
+    | "number"
+    | "category"
+    | "owner"
+    | "manager_name"
+    | "sender"
+    | "created_at"
+    | "evidence"
+  >;
+}) {
+  return (
+    <>
+      <dl>
+        {[
+          ["Nomor proposal", item.number],
+          ["Kategori", item.category],
+          ["PIC", item.owner],
+          ["Manajer", item.manager_name],
+          ["Dikirim oleh", item.sender],
+          ["Waktu kirim", date(item.created_at)],
+        ].map(([key, value]) => (
+          <div key={key}>
+            <dt>{key}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div>
+        <h3>Persetujuan awal</h3>
+        <p>
+          {item.evidence.reference ||
+            item.evidence.approvalChain
+              ?.filter((a) => a.status === "APPROVED")
+              .map((a) => a.actorId + " · " + a.evidenceRef)
+              .join(" / ")}
+        </p>
+      </div>
+    </>
   );
 }

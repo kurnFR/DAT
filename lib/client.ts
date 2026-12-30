@@ -66,12 +66,23 @@ export type State = {
   consent: boolean;
   preferences: import("./appearance").Preferences;
   reporting: boolean;
-  user: { id: string; role: string; department: string; name: string };
+  user: {
+    id: string;
+    role: string;
+    dept: string;
+    department: string;
+    name: string;
+  };
   items: Item[];
   drafts: Draft[];
   people: Person[];
 };
 export type Detail = Item & {
+  overview?: {
+    book: boolean;
+    reason?: string;
+    events?: { event: string; actor: string; at: string }[];
+  };
   distribution?: {
     decision_id: string;
     version: number;

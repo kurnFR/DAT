@@ -1,17 +1,26 @@
 #!/bin/bash
-# A local pilot backup must survive decryption and an isolated restore before rotation.
+# A local DAT backup must survive decryption and an isolated restore before rotation.
 set -euo pipefail
 umask 077
 cd "$(dirname "$(realpath "$0")")/../.."
 source deploy/server/local.sh
+case ${1:-} in
+  "") project=dat-server; database=dat_pilot ;;
+  --standalone)
+    project=dat-standalone
+    database=dat_local
+    compose() { docker compose -p dat-standalone -f deploy/standalone/compose.yaml "$@"; }
+    ;;
+  *) exit 2 ;;
+esac
 db() { compose exec -T db "$@"; }
-directory="$HOME/.local/share/dat-server/backups"
-key="$HOME/.config/dat-server/backup.key"
+directory="$HOME/.local/share/$project/backups"
+key="$HOME/.config/$project/backup.key"
 mkdir -p "$directory"
 test -s "$key"
 exec 9>"$directory/.lock"
 flock -n 9
-export GNUPGHOME="$HOME/.config/dat-server/gnupg"
+export GNUPGHOME="$HOME/.config/$project/gnupg"
 mkdir -p "$GNUPGHOME"
 cipher=(gpg --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-file "$key")
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -25,7 +34,7 @@ cleanup() {
 trap cleanup EXIT
 db pg_dump -U dat_owner -Fc --no-owner --no-acl \
   --exclude-table-data=public.sessions --exclude-table-data=public.identity_codes \
-  --exclude-table-data=public.login_challenges dat_pilot |
+  --exclude-table-data=public.login_challenges "$database" |
   "${cipher[@]}" --cipher-algo AES256 --symmetric --output - >"$tmp"
 start=$SECONDS
 db createdb -U postgres -O dat_owner -T template0 "$target"
@@ -48,7 +57,15 @@ try {
   await validateSchema(client);
   assert.equal((await client.query("SELECT FROM sessions UNION ALL SELECT FROM identity_codes UNION ALL SELECT FROM login_challenges")).rowCount, 0);
   const result = await auditWorkflow(client);
-  assert.ok(result.consistent && result.counts.snapshots >= 12);
+  assert.ok(result.consistent);
+  if (result.mode === 'standalone') {
+    const admin = await client.query("SELECT FROM users WHERE role='ADMIN' AND id='ADMIN' AND active");
+    if (!admin.rowCount) {
+      assert.equal((await client.query("SELECT FROM users UNION ALL SELECT FROM departments UNION ALL SELECT FROM proposals UNION ALL SELECT FROM account_changes UNION ALL SELECT FROM sop_versions LIMIT 1")).rowCount, 0);
+    }
+    const { verifyEnrollmentKeys } = await import('./lib/standalone.ts');
+    await verifyEnrollmentKeys(client);
+  } else assert.ok(result.counts.snapshots >= 12);
   console.log(JSON.stringify(result));
 } finally { await client.end(); }
 NODE

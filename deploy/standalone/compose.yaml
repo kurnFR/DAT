@@ -1,0 +1,112 @@
+name: dat-standalone
+x-app: &app
+  image: dat-standalone:local
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=64m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  env_file: ${HOME}/.config/dat-standalone/runtime.env
+  networks: [backend]
+  pids_limit: 160
+  mem_limit: 1g
+  cpus: 2
+  logging: &logging
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+  depends_on:
+    db:
+      condition: service_healthy
+services:
+  db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    restart: unless-stopped
+    command: ["postgres", "-c", "cluster_name=dat-standalone"]
+    env_file: ${HOME}/.config/dat-standalone/db.env
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/10-dat.sql:ro
+    networks: [backend]
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "dat_local"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  clam:
+    image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    restart: unless-stopped
+    networks: [scanning, updates]
+    environment:
+      FRESHCLAM_CHECKS: "24"
+    mem_limit: 2800m
+    cpus: 1.5
+    volumes:
+      - definitions:/var/lib/clamav
+    logging: *logging
+  mailbox:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    restart: unless-stopped
+    command:
+      - --disable-version-check
+      - --ignore-duplicate-ids
+      - --smtp-disable-rdns
+      - --smtp-max-recipients=1
+      - --smtp-allowed-recipients=^[a-z0-9_-]+@example[.]invalid$$
+      - --max-message-size=1
+      - --max=500
+      - --quiet
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [capture]
+    mem_limit: 128m
+    logging: *logging
+  setup:
+    <<: *app
+    profiles: [maintenance]
+    env_file: ${HOME}/.config/dat-standalone/owner.env
+    command: ["sh", "-ec", "node scripts/migrate.ts"]
+  web:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: deploy/server/Dockerfile
+    restart: unless-stopped
+    command: ["node","node_modules/next/dist/bin/next","start","-H","0.0.0.0","-p","3210"]
+    ports: ["127.0.0.1:3210:3210"]
+    networks: [backend, frontend, scanning]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3210/api/health').then(async r=>{if(!r.ok||!(await r.json()).ok)process.exit(1)})"]
+      interval: 20s
+      timeout: 7s
+      start_period: 10s
+      retries: 3
+  worker:
+    <<: *app
+    networks: [backend, capture]
+    restart: unless-stopped
+    command: ["node", "scripts/distribute.ts", "--watch"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "if(Date.now()-require('fs').statSync('/tmp/dat-worker').mtimeMs>60000)process.exit(1)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+networks:
+  capture:
+    internal: true
+  backend:
+    internal: true
+  frontend:
+  updates:
+  scanning:
+    internal: true
+volumes:
+  definitions:
+  data:

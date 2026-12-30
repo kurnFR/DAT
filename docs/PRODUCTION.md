@@ -4,6 +4,18 @@ Draft for the owners in [PRD §6.4](../DAT_MASTER_PRD.md#64-decision-register) �
 
 The [server installation](SERVER.md) runs G1–G5 with synthetic data. The [configuration template](../deploy/production.example.json) is an inventory for a future live deployment. No application code consumes it yet. Empty references identify missing decisions, secret locations or services. Keep the completed copy, tenant details, addresses, evidence and keys in controlled storage outside Git. Never copy pilot identities, passwords, signing keys, sample records, volumes or delivery queues into production.
 
+The [standalone test server](STANDALONE.md) runs a separate manual workflow at 127.0.0.1 on port 3210. It uses local accounts with authenticator codes, updated ClamAV definitions, CPU OCR and manual release. A restricted SMTP test mailbox captures messages addressed only to test aliases. The worker checks access before sending and retries temporary failures. Corporate delivery remains disabled. This installation cannot authorize production or accept CORE traffic.
+
+## Current decisions and dependencies
+
+| Area | Current position | Action before live use |
+|---|---|---|
+| CORE | Separate internal application, limited browser access, no integration API. Framework and database unconfirmed | CORE owner reviews the [IT request and worked example](core/README.md) and provides a sandbox. No direct database connection or automated use of a personal session |
+| Accounts | One DAT user with DAT, Microsoft 365 and CORE sign-in options | Agree a stable employee mapping and an approved CORE sign-in flow. If CORE uses Entra, confirm whether shared sign-in meets the business need. Directory synchronization alone cannot authenticate a user |
+| Access and devices | Localhost only. No domain selected. LAN and VPN access undecided | Approve an HTTPS test route before testing on physical iPads, laptops and phones. Check touch input, zoom, signing, draft recovery and cancel/confirm behavior |
+| AI | CPU-only testing here. Existing Ollama excluded | Deploy the agent on the planned GPU host. Repeat commissioning with redacted documents and record performance on that host |
+| Messages | Corporate email is the first proposed provider. IT has yet to supply a sender. No WhatsApp gateway | Confirm sender permissions, test recipients, retries and who sends each message. Retain FR-11 as an open requirement until accepted or formally revised |
+
 ## Proposed deployment
 
 Use a dedicated HTTPS origin with an approved DNS name and certificate. Route only that host to the web tier. Strip untrusted forwarding headers, enforce exact origin checks, secure host-only cookies, request and login limits, and disable buffering on the dashboard event stream. Keep the database, scanner, worker and model off public networks. Allow outbound traffic only to approved destinations. Operate the web process and delivery worker without schema ownership. Use a separate migration identity, private encrypted storage and a secrets manager. Record UTC events and display WIB.
@@ -12,7 +24,7 @@ The live startup check must reject missing mandatory references, synthetic adapt
 
 ## D1 · Source owner and IT
 
-Use the draft [OpenAPI 3.1 contract](production.openapi.yaml). Replace the two reserved origins in private configuration only. Approve one mapped source, department set and proposal type matrix first. The initial chain has PIC and Manager approval followed by a pending President Director. Any longer chain requires a reviewed mapping and schema revision.
+Use the draft [OpenAPI 3.1 contract](production.openapi.yaml). Replace the two reserved origins in private configuration only. Approve one mapped source, department set and proposal type matrix first. The example assumes PIC and Manager approval followed by a pending President Director. CORE must confirm the actual chain. Any longer chain requires a reviewed mapping and schema revision.
 
 1. The source freezes the record, approval evidence and ordered document versions before sending. Authenticate both peers with mutual TLS. Bind the client identity to the registered source and scope. Validate IDs, department, Manager relationship, timestamps, methods and fresh evidence. The sender attests to the immutable approval references and retains them for audit.
 2. Sign the exact body bytes. Use distinct vault-managed HMAC-SHA-256 keys for INTAKE, CALLBACK and ACK. The input is the UTF-8 string formed by joining the following fields with one LF and no trailing LF. Use `DAT/v1`, direction, HTTP method or `200` for ACK, exact path, Idempotency-Key, X-DAT-Time and the lowercase hex SHA-256 of the raw body, in that order. X-DAT-Time uses Unix seconds within ±300 seconds. Send lowercase hex in X-DAT-Signature. For ACK, reuse the callback key identifier (event UUID) and path, and sign with the separate ACK secret. Reject unknown peers, invalid signatures or stale timestamps. Rotate with controlled overlap and audit key versions only. The demo signature format is separate.

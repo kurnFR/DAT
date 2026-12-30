@@ -2,13 +2,27 @@
 
 DAT mengelola persetujuan akhir Presiden Direktur setelah persetujuan berjenjang di unit asal selesai. Sekretaris memeriksa berkas, Direktur memutuskan, lalu DAT merilis hasil sesuai kebijakan. Keputusan dan rilis dicatat terpisah.
 
-**Status 28 Desember 2026** — [G1](docs/G1.md), [G2](docs/G2.md), [G3](docs/G3.md), [G4](docs/G4.md) dan [G5](docs/G5.md) tersedia untuk simulasi lokal. Sekretaris memeriksa buku dan meneruskan hasil tinjauan. Direktur pribadi atau operator kertas yang berwenang mencatat satu keputusan. Sekretaris merilis hasil atau menunggu jadwal otomatis untuk persetujuan yang memenuhi syarat. Integrasi nyata, penerimaan pengguna dan deployment produksi masih terbuka.
+**Status 30 Desember 2026** — [G1](docs/G1.md), [G2](docs/G2.md), [G3](docs/G3.md), [G4](docs/G4.md) dan [G5](docs/G5.md) tersedia untuk simulasi lokal. Sekretaris dapat menandai buku sebelum verifikasi dan meneruskan hasil tinjauan dalam jendela yang sama. Penerimaan tercatat saat verifikasi atau pengiriman permintaan koreksi. Direktur pribadi atau operator kertas yang berwenang mencatat satu keputusan. Sekretaris merilis hasil atau menunggu jadwal otomatis untuk persetujuan yang memenuhi syarat. Integrasi nyata, penerimaan pengguna dan deployment produksi masih terbuka.
+
+## Rilis bersama demo dan standalone
+
+Gunakan [panduan rilis bersama](docs/RELEASE.md) untuk memperbarui aplikasi lokal. Saat kedua web aktif, satu perintah `deploy/release` membangun aplikasi sekali dan memperbarui demo lalu standalone setelah pemeriksaan berhasil. Periksa kesamaan versi dengan `deploy/release check`. Data, akun, hak akses dan SOP tetap terpisah.
+
+## Uji mandiri di server
+
+Gunakan demo di port 3200 untuk latihan. Instalasi baru [DAT lokal di 3210](http://127.0.0.1:3210) dimulai tanpa akun, departemen, SOP contoh atau proposal. Jalankan `deploy/standalone/dat bootstrap` di terminal privat untuk aktivasi pertama ADMIN. Ikuti [panduan aktivasi dan pengajuan manual](docs/STANDALONE.md) untuk membuat departemen dan pegawai, menyiapkan autentikator, menguji unggahan, memeriksa email uji dan memulihkan salinan cadangan. Kredensial PostgreSQL dibuat otomatis. Gunakan data uji saja.
+
+ADMIN dapat [mengelola peran dan aturan SOP](docs/STANDALONE.md#administrator-peran-dan-tinjauan-sop) serta membaca pengajuan lintas departemen. Sekretaris melihat sorotan OCR sementara dan instruksi yang berlaku sejak buku dibuka. Direktur memperoleh akses setelah penerusan.
 
 ## Pilot privat di server
 
-Buka [DAT pada server](http://127.0.0.1:3200) dari peramban di server. Gunakan SECRETARY-A dan nilai DAT_PASSWORD_SECRETARY_A dari berkas privat `~/.config/dat-server/accounts.env`. Jalankan `deploy/server/dat check` untuk memeriksa layanan dan `deploy/server/dat evidence` untuk membuat lembar UAT. Gunakan data sintetis saja.
+Buka [DAT pada server](http://127.0.0.1:3200) dari peramban di server. Di **Pilih peran demo**, klik **Komersial A → Sekretaris** untuk melihat 12 proposal latihan. Klik **Ganti peran** untuk mencoba akun lain. Semua 18 akun latihan dapat dipilih tanpa kata sandi atau MFA. Perubahan proposal tersimpan di demo bersama. Jalankan `deploy/server/dat check` untuk memeriksa layanan dan `deploy/server/dat evidence` untuk membuat lembar UAT. Gunakan data sintetis saja.
 
 [Panduan server](docs/SERVER.md) mencakup instalasi, pekerja distribusi, PostgreSQL 16, hasil pengujian dan pemulihan. [Usulan konfigurasi dan kontrak produksi](docs/PRODUCTION.md) merinci keputusan D1–D9 yang masih menunggu persetujuan. Lingkungan ini terpisah dari demo lokal di port 3000.
+
+## Integrasi CORE
+
+[Permintaan untuk tim IT dan contoh transaksi CORE](docs/core/README.md) memuat pembagian tugas, contoh pengajuan dan revisi, serta konfirmasi keputusan. API CORE belum tersedia. Gunakan contoh ini untuk pembahasan teknis secara luring. Aplikasi tetap berjalan di localhost dengan data sintetis.
 
 ## Latihan pilot lokal
 

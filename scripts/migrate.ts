@@ -1,6 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { demoPassword, digest, passwordHash, pool, tx } from "../lib/db.ts";
+import {
+  standalone,
+  demoPassword,
+  digest,
+  passwordHash,
+  pool,
+  tx,
+} from "../lib/db.ts";
 const migrations = [
   "001_intake",
   "002_books",
@@ -11,7 +18,18 @@ const migrations = [
   "007_monitoring",
 ];
 await tx(async (db) => {
-  if (
+  if (standalone) {
+    const { rowCount } =
+      await db.query(`SELECT FROM pg_roles WHERE rolname=current_user AND current_user='dat_owner' AND NOT rolsuper
+      AND current_database()='dat_local' AND current_setting('cluster_name')='dat-standalone'
+      AND current_setting('server_version_num')::int/10000=16`);
+    if (!rowCount) throw Error("Expected standalone database");
+    migrations.push(
+      "../standalone/008_local",
+      "../standalone/009_mailbox",
+      "../standalone/010_administration",
+    );
+  } else if (
     process.argv.includes("--pilot") ||
     process.env.DAT_TARGET === "server-pilot"
   ) {
@@ -19,6 +37,13 @@ await tx(async (db) => {
     await pilotDatabase(db);
   }
   await db.query("SELECT pg_advisory_xact_lock(20261228)");
+  const freshStandalone =
+    standalone &&
+    (
+      await db.query(
+        "SELECT to_regclass('public.dat_migrations') IS NULL AS fresh",
+      )
+    ).rows[0].fresh;
   await db.query(
     "CREATE TABLE IF NOT EXISTS dat_migrations(version int PRIMARY KEY, hash text NOT NULL)",
   );
@@ -35,8 +60,8 @@ await tx(async (db) => {
       continue;
     }
     await db.query(sql);
-    if (version === 1) await seed(db);
-    if (version === 5 || version === 7)
+    if (!standalone && version === 1) await seed(db);
+    if (!standalone && (version === 5 || version === 7))
       for (const dept of ["A", "B"])
         for (const role of version === 7
           ? ["LEAD", "AUDITOR"]
@@ -65,13 +90,29 @@ await tx(async (db) => {
             ],
           );
         }
+    if (freshStandalone && version === 10) {
+      // 008 and 010 are checksummed. Only on initial creation, before any
+      // tables are visible to other sessions, discard their built-in examples.
+      // A rerun or upgrade must never remove admin configuration or SOP history.
+      await db.query(`TRUNCATE sop_versions;
+        DELETE FROM users WHERE id='ADMIN' AND role='ADMIN' AND NOT local_enabled;
+        DELETE FROM departments WHERE id='DAT';
+        CREATE OR REPLACE VIEW demo_turnover AS
+          SELECT NULL::text AS dept, NULL::text AS period, NULL::integer AS idr WHERE false`);
+    }
     await db.query("INSERT INTO dat_migrations VALUES($1,$2)", [
       version,
       digest(sql),
     ]);
   }
+  if (standalone) {
+    for (const path of ["deploy/server/grants.sql", "db/standalone/grants.sql"])
+      await db.query(await readFile(path, "utf8"));
+  }
 });
-console.log("DAT synthetic schema ready");
+console.log(
+  standalone ? "DAT standalone schema ready" : "DAT synthetic schema ready",
+);
 await pool().end();
 
 async function seed(db: import("../lib/db.ts").DB) {

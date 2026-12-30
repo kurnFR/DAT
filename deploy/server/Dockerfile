@@ -15,11 +15,12 @@ FROM build AS dependencies
 RUN npm prune --omit=dev --no-audit --no-fund && rm -rf .next/cache
 
 FROM base AS runtime
-RUN apt-get -o Acquire::Retries=3 update && apt-get install -y --no-install-recommends fonts-liberation2 && rm -rf /var/lib/apt/lists/*
+RUN apt-get -o Acquire::Retries=3 update && apt-get install -y --no-install-recommends fonts-liberation2 tesseract-ocr-ind && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 COPY --from=dependencies /srv/dat/node_modules ./node_modules
 COPY --from=dependencies /srv/dat/.next ./.next
 COPY package.json next.config.mjs ./
+COPY public/contoh-proposal.pdf ./public/contoh-proposal.pdf
 COPY lib ./lib
 COPY db ./db
 COPY scripts/*.ts scripts/source.mjs ./scripts/

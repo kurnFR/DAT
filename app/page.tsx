@@ -1,4 +1,7 @@
 "use client";
+import { Selection } from "../components/ui/selection";
+import { Admin } from "../components/admin";
+import { LocalLogin } from "../components/local-login";
 import { Dashboard } from "../components/dashboard";
 import { AppearancePanel, useAppearance } from "../components/appearance";
 import { ChartColumn, Palette } from "lucide-react";
@@ -8,16 +11,12 @@ import {
   BriefcaseBusiness,
   ChevronRight,
   CheckCircle2,
-  FileText,
   Inbox,
-  Plus,
   Clock3,
   RefreshCw,
   Search,
   LogOut,
-  CloudUpload,
   FolderOpen,
-  Building2,
   ChevronDown,
   Layers,
   FlaskConical,
@@ -28,14 +27,18 @@ import {
   Detail,
   blank,
   roles,
-  date,
   errorText,
   label,
   api,
 } from "../lib/client";
 import { Editor } from "../components/editor";
 import { EvidenceCheck } from "../components/workspace";
-import { Review, Status } from "../components/review";
+import { Review } from "../components/review";
+import { GuideButton, inboxHint } from "../components/guide";
+import { NewProposal, ProposalRow } from "../components/proposal-row";
+import { DemoPicker } from "../components/demo-picker";
+import { UsersRound } from "lucide-react";
+import { useDemoPicker, useStandalone } from "../components/environment";
 function Logo() {
   return (
     <div className="brand row">
@@ -193,6 +196,7 @@ function Login({ reload }: { reload: () => Promise<void> }) {
               </button>
             ))}
         </div>
+        <GuideButton role="PREVIEW" />
         <p className="row hint">
           <FlaskConical />
           Lingkungan uji dengan data sintetis
@@ -202,6 +206,10 @@ function Login({ reload }: { reload: () => Promise<void> }) {
   );
 }
 export default function Home() {
+  const localMode = useStandalone();
+  const picker = useDemoPicker();
+  const [signingOut, setSigningOut] = useState(false);
+  const [lastTeam, setLastTeam] = useState("A");
   const [data, setData] = useState<State | null>(),
     [error, setError] = useState(""),
     [note, setNote] = useState("");
@@ -246,7 +254,8 @@ export default function Home() {
     } catch (e) {
       if (epoch !== sessionEpoch.current) return;
       endSession();
-      setError(errorText(e));
+      if (!(e instanceof Error && e.message === "Silakan masuk kembali"))
+        setError(errorText(e));
     } finally {
       if (epoch === sessionEpoch.current) setBusy(false);
     }
@@ -265,7 +274,32 @@ export default function Home() {
     };
   }, []);
   if (data === undefined)
-    return <main className="login">Membuka ruang kerja…</main>;
+    return (
+      <main className="opening" aria-live="polite">
+        <Logo />
+        Membuka ruang kerja…
+      </main>
+    );
+  if (!data && picker)
+    return (
+      <DemoPicker
+        initialTeam={lastTeam}
+        error={error}
+        reload={async () => {
+          tabs.current?.postMessage("changed");
+          await reload();
+        }}
+      />
+    );
+  if (!data && localMode)
+    return (
+      <LocalLogin
+        reload={async () => {
+          tabs.current?.postMessage("changed");
+          await reload();
+        }}
+      />
+    );
   if (!data)
     return (
       <Login
@@ -276,6 +310,29 @@ export default function Home() {
       />
     );
   const { user, items, drafts, people } = data;
+  const logout = async () => {
+    setSigningOut(true);
+    try {
+      await api("logout", {});
+      if (picker) setLastTeam(user.dept);
+      tabs.current?.postMessage("changed");
+      endSession();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSigningOut(false);
+    }
+  };
+  if (user.role === "ADMIN")
+    return (
+      <Admin
+        logout={async () => {
+          await api("logout", {});
+          tabs.current?.postMessage("changed");
+          endSession();
+        }}
+      />
+    );
   const observer = ["LEAD", "AUDITOR"].includes(user.role);
   const dashboard = (observer || tab === "dashboard") && data.reporting;
   const edit = people.length > 0;
@@ -332,9 +389,11 @@ export default function Home() {
       <nav>
         <div className="wrap row justify-between">
           <Logo />
-          <div className="tabs row">
+          <div className="tabs row" role="group" aria-label="Ruang kerja">
+            <Selection value={dashboard ? "dashboard" : tab} />
             {data.reporting && (
               <button
+                data-guide="dashboard"
                 aria-pressed={dashboard}
                 onClick={() => setTab("dashboard")}
               >
@@ -344,6 +403,7 @@ export default function Home() {
             )}
             {!observer && (
               <button
+                data-guide="inbox"
                 aria-pressed={tab === "inbox"}
                 onClick={() => setTab("inbox")}
               >
@@ -353,6 +413,7 @@ export default function Home() {
             )}
             {edit && (
               <button
+                data-guide="drafts"
                 aria-pressed={tab === "draft"}
                 onClick={() => setTab("draft")}
               >
@@ -378,22 +439,15 @@ export default function Home() {
             <div>
               <strong>{user.name}</strong>
               <p>
-                {roles[user.role]} · {user.department}
+                {roles[user.role]} · {picker ? user.id : user.department}
               </p>
             </div>
             <button
               className="icon"
               aria-label="Keluar"
               title="Keluar"
-              onClick={async () => {
-                try {
-                  await api("logout", {});
-                  tabs.current?.postMessage("changed");
-                  endSession();
-                } catch (e) {
-                  setError(errorText(e));
-                }
-              }}
+              onClick={logout}
+              disabled={signingOut}
             >
               <LogOut />
             </button>
@@ -405,9 +459,9 @@ export default function Home() {
           <div>
             <div className="eyebrow row">
               <span className="dot" />
-              Simulasi · {user.department}
+              {localMode ? "Uji lokal" : "Simulasi"} · {user.department}
             </div>
-            <h1>
+            <h1 key={dashboard ? "dashboard" : tab}>
               {dashboard
                 ? "Dashboard"
                 : observer
@@ -417,27 +471,42 @@ export default function Home() {
                     : "Draf saya"}
             </h1>
           </div>
-          {edit && !dashboard && (
-            <button
-              className="primary"
-              onClick={() =>
-                setDraft({
-                  id: crypto.randomUUID(),
-                  version: 0,
-                  fields: {
-                    ...blank,
-                    pic: people[0].id,
-                    manager: people[0].manager,
-                  },
-                  files: [],
-                })
-              }
-            >
-              <Plus />
-              Proposal baru
-            </button>
-          )}
+          <div className="row flex-wrap guide-actions">
+            {picker && (
+              <button
+                className="secondary"
+                disabled={signingOut}
+                onClick={logout}
+              >
+                <UsersRound />
+                Ganti peran
+              </button>
+            )}
+            <GuideButton role={user.role} canUpload={edit} />
+            {edit && !dashboard && (
+              <NewProposal
+                onClick={() =>
+                  setDraft({
+                    id: crypto.randomUUID(),
+                    version: 0,
+                    fields: {
+                      ...blank,
+                      pic: people[0].id,
+                      manager: people[0].manager,
+                    },
+                    files: [],
+                  })
+                }
+              />
+            )}
+          </div>
         </div>
+        {localMode &&
+          !dashboard &&
+          !edit &&
+          ["SECRETARY", "PIC"].includes(user.role) && (
+            <p className="guide-warning">{inboxHint(user.role, edit)}</p>
+          )}
         {verifyToken && /^[a-f0-9]{48}$/.test(verifyToken) && (
           <EvidenceCheck token={verifyToken} />
         )}
@@ -451,7 +520,7 @@ export default function Home() {
           <Dashboard open={observer ? undefined : open} refresh={revision} />
         ) : observer ? null : tab === "inbox" ? (
           <>
-            <section className="stats">
+            <section className="stats" aria-label="Filter status proposal">
               {stats.map((s) => (
                 <button
                   key={s.id}
@@ -462,28 +531,33 @@ export default function Home() {
                   <span>
                     <s.icon />
                   </span>
-                  {s.name}
+                  <span className="stat-name">{s.name}</span>
                   <b>{s.value}</b>
                 </button>
               ))}
             </section>
             {["SECRETARY", "DIRECTOR"].includes(user.role) && (
               <p className="release-summary">
-                Disetujui dan belum dirilis{" "}
-                <strong>
-                  {
-                    items.filter(
-                      (i) => i.outcome === "APPROVED" && !i.released_at,
-                    ).length
-                  }
-                </strong>
+                <span>
+                  Disetujui dan belum dirilis{" "}
+                  <strong>
+                    {
+                      items.filter(
+                        (i) => i.outcome === "APPROVED" && !i.released_at,
+                      ).length
+                    }
+                  </strong>
+                </span>
                 {user.role === "SECRETARY" && (
                   <>
-                    {" "}
-                    · Pengingat{" "}
-                    <strong>{items.filter((i) => i.reminder).length}</strong> ·
-                    Pengiriman tertunda{" "}
-                    <strong>{items.filter((i) => i.failed).length}</strong>
+                    <span>
+                      Pengingat{" "}
+                      <strong>{items.filter((i) => i.reminder).length}</strong>
+                    </span>
+                    <span>
+                      Pengiriman tertunda{" "}
+                      <strong>{items.filter((i) => i.failed).length}</strong>
+                    </span>
                   </>
                 )}
               </p>
@@ -507,7 +581,9 @@ export default function Home() {
                   >
                     <option value="all">Semua jalur</option>
                     <option value="MANUAL">Manual</option>
-                    <option value="SOURCE">Aplikasi pusat</option>
+                    <option value="SOURCE" disabled={localMode}>
+                      {localMode ? "CORE · lihat Panduan" : "Aplikasi pusat"}
+                    </option>
                   </select>
                   <ChevronDown />
                 </div>
@@ -532,40 +608,7 @@ export default function Home() {
                 <span>Status</span>
               </div>
               {visible.map((i) => (
-                <button
-                  className="gridrow record"
-                  key={i.id}
-                  onClick={() => open(i.id)}
-                >
-                  <span className="row subject">
-                    <span className="paper">
-                      <FileText />
-                    </span>
-                    <span>
-                      <strong>{i.title}</strong>
-                      <small>
-                        {label(i)} · R{i.revision_no} · {i.number}
-                      </small>
-                    </span>
-                  </span>
-                  <span className="row source">
-                    {i.channel === "MANUAL" ? <CloudUpload /> : <Building2 />}
-                    {i.channel === "MANUAL" ? "Manual" : "Aplikasi pusat"}
-                  </span>
-                  <span className="owner">{i.owner}</span>
-                  <span className="time">{date(i.created_at)}</span>
-                  <span className="row-status">
-                    <Status
-                      done={i.verified}
-                      correcting={!!i.reason}
-                      item={i}
-                    />
-                    {i.failed && (
-                      <small className="failure">Pengiriman tertunda</small>
-                    )}
-                  </span>
-                  <ChevronRight className="go" />
-                </button>
+                <ProposalRow key={i.id} item={i} open={open} />
               ))}
               {!visible.length && (
                 <div className="empty">
@@ -584,7 +627,14 @@ export default function Home() {
                       Hapus filter
                     </button>
                   ) : (
-                    <p>Proposal yang dikirim akan muncul di sini.</p>
+                    <div className="guide-empty">
+                      <p>
+                        {!edit && ["SECRETARY", "PIC"].includes(user.role)
+                          ? "Pengajuan yang sudah dikirim akan muncul di sini."
+                          : inboxHint(user.role, edit)}
+                      </p>
+                      <GuideButton role={user.role} canUpload={edit} inline />
+                    </div>
                   )}
                 </div>
               )}
@@ -617,7 +667,7 @@ export default function Home() {
             )}
           </section>
         )}
-        {!dashboard && ["PIC", "MANAGER"].includes(user.role) && (
+        {!localMode && !dashboard && ["PIC", "MANAGER"].includes(user.role) && (
           <button
             className="secondary mt-4"
             aria-pressed={data.consent}
@@ -641,7 +691,9 @@ export default function Home() {
         )}
         <p className="hint row bottom">
           <FlaskConical />
-          Data sintetis · G5 · Semua pengiriman disimulasikan secara lokal.
+          {localMode
+            ? "Uji lokal · Dokumen uji saja · Pengiriman eksternal dinonaktifkan"
+            : "Data sintetis · G5 · Semua pengiriman disimulasikan secara lokal."}
         </p>
       </main>
       {personalize && (
@@ -707,7 +759,10 @@ export default function Home() {
                 }
               : undefined
           }
-          close={() => setItem(undefined)}
+          close={() => {
+            setItem(undefined);
+            void reload();
+          }}
           finish={finish}
         />
       )}

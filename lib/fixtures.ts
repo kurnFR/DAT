@@ -1,6 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
-import { digest } from "./db.ts";
+import { run } from "./doc-tools.ts";
+import { standalone, digest } from "./db.ts";
 
 import { scan } from "./scanner.ts";
 export type Upload = { name: string; mime: string; data: Buffer; ref?: string };
@@ -67,6 +68,27 @@ let extra: ReturnType<typeof contracts> | undefined;
 export async function allSamples() {
   return [...(await fixtures()), ...(await (extra ??= contracts()))];
 }
+export async function documentPages(data: Buffer, mime: string) {
+  if (mime !== "application/pdf") {
+    const img = sharp(data, { limitInputPixels: 16000000, failOn: "warning" });
+    const info = await img.metadata();
+    if (
+      info.format !== (mime === "image/png" ? "png" : "jpeg") ||
+      (info.pages ?? 1) !== 1
+    )
+      return 0;
+    await img.resize(16, 16).png().toBuffer();
+    return 1;
+  }
+  const text = (await run("/usr/bin/pdfinfo", ["-"], data)).toString();
+  const count = Number(text.match(/^Pages:\s+(\d+)$/m)?.[1]);
+  return count > 0 &&
+    count <= 100 &&
+    /^Encrypted:\s+no/m.test(text) &&
+    !/^JavaScript:\s+yes/m.test(text)
+    ? count
+    : 0;
+}
 // Keep the fixture allowlist in addition to the isolated scan.
 export async function inspect(file: Upload) {
   const { name, mime, data } = file;
@@ -84,6 +106,13 @@ export async function inspect(file: Upload) {
   if (!allowed || !/^[^/\\\x00-\x1f]{1,96}\.[a-zA-Z]+$/.test(name))
     return "INVALID";
   if (!(await scan(data))) return "QUARANTINED";
+  if (standalone) {
+    try {
+      return (await documentPages(data, mime)) ? "CLEAN" : "QUARANTINED";
+    } catch {
+      return "QUARANTINED";
+    }
+  }
   return (await allSamples()).some(
     (f) => f.mime === mime && digest(f.data) === digest(data),
   )

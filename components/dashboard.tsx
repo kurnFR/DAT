@@ -207,7 +207,7 @@ function Summary({ report }: { report: Report }) {
           <h3>Kepatuhan SLA</h3>
           <div className="score">
             <div
-              className="ring"
+              className="sla-ring"
               style={{
                 background:
                   "conic-gradient(var(--accent) " +

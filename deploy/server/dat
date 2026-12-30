@@ -5,6 +5,7 @@ cd "$(dirname "$(realpath "$0")")/../.."
 source deploy/server/local.sh
 case ${1:-} in
   up)
+    release_running_pair
     node deploy/server/configure.mjs
     compose build web
     compose up -d --wait db

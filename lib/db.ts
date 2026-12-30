@@ -30,9 +30,30 @@ export function demoPassword(id: string) {
   if (!password || password.length < 16) throw Error("Run setup:demo first");
   return password;
 }
-export function config(values: Record<string, string | undefined> = process.env) {
+export const standalone = process.env.DAT_TARGET === "standalone";
+export function config(
+  values: Record<string, string | undefined> = process.env,
+) {
   const { DAT_MODE, DAT_TARGET, DATABASE_URL, DAT_SOURCE_TOKEN, DAT_ORIGIN } =
     values;
+  if (DAT_TARGET === "standalone") {
+    if (
+      DAT_MODE !== "standalone" ||
+      DAT_ORIGIN !== "http://127.0.0.1:3210" ||
+      !DATABASE_URL ||
+      !/^postgres:\/\/dat_(owner|app):[a-f0-9]{48}@db:5432\/dat_local$/.test(
+        DATABASE_URL,
+      ) ||
+      !/^[a-f0-9]{64}$/.test(values.DAT_MFA_KEY ?? "") ||
+      values.DAT_SCAN_MODE !== "clamd" ||
+      DAT_SOURCE_TOKEN ||
+      values.DAT_DEMO_FAULT ||
+      values.DAT_AI_MODE ||
+      values.DAT_STAMP_MODE
+    )
+      throw Error("Invalid standalone configuration");
+    return { url: DATABASE_URL, origin: DAT_ORIGIN, token: "" };
+  }
   if (DAT_TARGET !== undefined) {
     if (
       DAT_TARGET !== "server-pilot" ||

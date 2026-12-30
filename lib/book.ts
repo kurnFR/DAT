@@ -1,13 +1,16 @@
 import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
-import { type DB, digest } from "./db.ts";
-import { inspect } from "./fixtures.ts";
+import sharp from "sharp";
+import { raster } from "./doc-tools.ts";
+import { standalone, type DB, digest } from "./db.ts";
+import { inspect, documentPages } from "./fixtures.ts";
 import { registeredFiles } from "./source-fixture.ts";
 import { scan } from "./scanner.ts";
 import {
   type Actor,
   current,
   assignment,
+  recordReceipt,
   check,
   detail,
   uuid,
@@ -77,11 +80,44 @@ async function inputs(db: DB, revision: string, channel: string, n: number) {
 
 async function assemble(revision: string, parts: Part[]): Promise<Book> {
   const doc = await PDFDocument.create();
-  doc.setTitle("DAT / Simulasi / " + revision);
+  doc.setTitle(
+    (standalone ? "DAT / Uji lokal / " : "DAT / Simulasi / ") + revision,
+  );
+  let total = 0;
   const manifest: Entry[] = [];
   for (const f of parts) {
     const first = doc.getPageCount() + 1;
-    if (f.mime === "application/pdf") {
+    if (standalone) {
+      // Flatten untrusted content. Only pixels from the approved input reach the book.
+      const pages = await documentPages(f.bytes, f.mime);
+      valid(pages > 0 && first - 1 + pages <= 100);
+      for (let n = 1; n <= pages; n++) {
+        const decoded =
+          f.mime === "application/pdf" ? await raster(f.bytes, n) : f.bytes;
+        const image = await sharp(decoded, { limitInputPixels: 16000000 })
+          .rotate()
+          .flatten({ background: "white" })
+          .resize({
+            width: 1400,
+            height: 1400,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .jpeg({ quality: 90 })
+          .toBuffer();
+        total += image.length;
+        valid(total <= 24000000);
+        const jpg = await doc.embedJpg(new Uint8Array(image));
+        const { width, height } = jpg.scaleToFit(595, 842);
+        const page = doc.addPage([595, 842]);
+        page.drawImage(jpg, {
+          x: (595 - width) / 2,
+          y: (842 - height) / 2,
+          width,
+          height,
+        });
+      }
+    } else if (f.mime === "application/pdf") {
       const source = await PDFDocument.load(f.bytes);
       for (const page of await doc.copyPages(source, source.getPageIndices()))
         doc.addPage(page);
@@ -213,6 +249,7 @@ export async function verify(db: DB, user: Actor, id: string, input: unknown) {
     409,
     "Buka buku sebelum verifikasi",
   );
+  await recordReceipt(db, user, revision);
   await db.query(
     "INSERT INTO audit(revision,actor,role,event,book_hash) VALUES($1,$2,'SECRETARY','VERIFIED',$3) ON CONFLICT DO NOTHING",
     args,

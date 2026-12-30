@@ -1,6 +1,7 @@
 import { plan } from "./policy.ts";
 import { z } from "zod";
-import { type DB, digest } from "./db.ts";
+import { activeRules, applyRules } from "./sop.ts";
+import { type DB, digest, standalone } from "./db.ts";
 import { type Actor, check, uuid, assignment } from "./intake.ts";
 import { resolveBook } from "./book.ts";
 import { analyze, answer, raster } from "./assistance.ts";
@@ -27,6 +28,7 @@ const command = z.discriminatedUnion("action", [
   z.strictObject({
     ...confirm,
     action: z.literal("FORWARD"),
+    policyVersion: z.string().max(64).optional(),
     aiStatus: z.enum(["READY", "UNAVAILABLE"]),
     version: z.int().nonnegative(),
   }),
@@ -46,6 +48,7 @@ const command = z.discriminatedUnion("action", [
   z.strictObject({
     ...confirm,
     action: z.literal("DECIDE"),
+    policyVersion: z.string().max(64).optional(),
     version: z.int().nonnegative(),
     method: z.enum(["PAPER", "ELECTRONIC"]),
     outcome: z.enum(["APPROVED", "REJECTED", "REVISION_REQUIRED"]),
@@ -80,7 +83,14 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
     (h: { book_hash: string; event: string }) =>
       h.event === "VERIFIED" && h.book_hash === book.hash,
   );
-  check(verified, 409, "Verifikasi buku terlebih dahulu.");
+  check(
+    verified ||
+      (user.role === "SECRETARY" &&
+        !p.forwarded &&
+        ["OPEN", "PAGE", "SAVE", "ASK"].includes(cmd.action)),
+    409,
+    "Verifikasi buku terlebih dahulu.",
+  );
   const data = (
     await db.query(
       `SELECT r.predecessor,c.secretary,c.ai_status,c.manifest_hash,c.forwarded_at,
@@ -112,7 +122,10 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
     );
   if (cmd.action === "PAGE") {
     check(cmd.page <= book.pages, 400, "Halaman tidak tersedia");
-    return { kind: "png" as const, bytes: await raster(book.pdf, cmd.page) };
+    return {
+      kind: "png" as const,
+      bytes: await raster(book.pdf, cmd.page, 1800),
+    };
   }
   if (cmd.action === "FINAL") {
     check(
@@ -157,7 +170,7 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
   }
   const layers = (
     await db.query(
-      `SELECT DISTINCT ON (l.actor) l.actor,u.role,l.version,l.note,l.marks,l.created_at
+      `SELECT DISTINCT ON (l.actor) l.actor,coalesce((SELECT e.role FROM review_events e WHERE e.revision=l.revision AND e.actor=l.actor AND e.event='DRAFT' ORDER BY e.id DESC LIMIT 1),u.role) role,l.version,l.note,l.marks,l.created_at
    FROM review_layers l JOIN users u ON u.id=l.actor WHERE l.revision=$1 ORDER BY l.actor,l.version DESC`,
       [revision],
     )
@@ -179,7 +192,26 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
   ).rows;
   const has = (event: string) => actions.some((a) => a.event === event);
   const json = (value: object) => ({ kind: "json" as const, value });
-  const analysis = () => analyze(db, { revision, ...book }, data.predecessor);
+  const policyVersion = (rules: { id: string; version: number }[]) =>
+    digest(JSON.stringify(rules.map((r) => [r.id, r.version])));
+  const analysis = async () => {
+    const ai = await analyze(db, { revision, ...book }, data.predecessor);
+    if (!standalone) return ai;
+    const rules = await activeRules(db, p.dept, p.category);
+    return { ...applyRules(ai, rules), policyVersion: policyVersion(rules) };
+  };
+  if (
+    standalone &&
+    (cmd.action === "FORWARD" || (cmd.action === "DECIDE" && director))
+  ) {
+    await db.query("SELECT pg_advisory_xact_lock_shared(321012)");
+    check(
+      cmd.policyVersion ===
+        policyVersion(await activeRules(db, p.dept, p.category)),
+      409,
+      "SOP berubah. Buka kembali buku untuk memeriksa aturan terbaru.",
+    );
+  }
   const editable =
     !data.id && ((secretary && !forwarded) || (director && forwarded));
   switch (cmd.action) {
@@ -197,8 +229,15 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
           status: ai.status,
           bookHash,
           suggestions: ai.suggestions,
+          policyVersion: ai.policyVersion,
+          rules: ai.findings?.map(({ id, version, count }) => ({
+            id,
+            version,
+            count,
+          })),
         });
       return json({
+        verified,
         data,
         actions,
         opened,
@@ -267,9 +306,9 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
     case "FORWARD": {
       check(secretary);
       check(
-        !forwarded && has("RECEIVED") && version === cmd.version,
+        !forwarded && version === cmd.version,
         409,
-        "Konfirmasi penerimaan dan versi terbaru diperlukan.",
+        "Buku berubah atau sudah diteruskan. Periksa versi terbaru.",
       );
       await assignment(db, user, p.pic, p.manager);
       const ai = await analysis();
@@ -278,6 +317,9 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
         409,
         "Status AI berubah. Periksa kembali.",
       );
+      // Only older verified books can lack a receipt. Record the explicit
+      // hand-off now, never on opening the book or with a backdated timestamp.
+      if (!has("RECEIVED")) await log("RECEIVED");
       await db.query(
         "INSERT INTO review_cases(revision,secretary,book_hash,manifest_hash,ai_status) VALUES($1,$2,$3,$4,$5)",
         [...key, manifestHash, ai.status],
@@ -287,6 +329,7 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
         manifestHash,
         version,
         aiStatus: ai.status,
+        policyVersion: ai.policyVersion,
       });
       return json({ forwarded: true });
     }
@@ -316,7 +359,7 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
               data: scan,
             })) === "CLEAN",
           422,
-          "Gunakan PDF contoh terverifikasi.",
+          "Gunakan PDF yang lolos pemeriksaan.",
         );
       }
       await db.query(
@@ -339,6 +382,7 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
         version,
         method: cmd.method,
         outcome: cmd.outcome,
+        policyVersion: cmd.policyVersion,
         bookHash,
       });
       if (cmd.outcome === "APPROVED") {

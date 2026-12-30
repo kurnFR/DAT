@@ -30,3 +30,25 @@ test("server pilot accepts only dedicated roles, local origin and synthetic sett
   ])
     assert.throws(() => config({ ...values, ...patch }));
 });
+
+import { demoPickerEnabled } from "../lib/demo-mode.ts";
+import { demoAccounts, matchesDemoAccount } from "../lib/demo-accounts.ts";
+test("The role picker is restricted to the explicitly enabled local synthetic pilot", () => {
+  const enabled = { ...values, DAT_DEMO_PICKER: "1" };
+  assert.equal(demoPickerEnabled(enabled), true);
+  assert.equal(demoPickerEnabled(values), false);
+  for (const patch of [
+    { DAT_TARGET: "standalone" },
+    { DAT_MODE: "standalone" },
+    { DAT_TARGET: undefined },
+    { DAT_ORIGIN: "https://example.invalid" },
+  ]) {
+    assert.equal(demoPickerEnabled({ ...enabled, ...patch }), false);
+  }
+  assert.equal(new Set(demoAccounts.map((a) => a.id)).size, 18);
+  for (const a of demoAccounts) {
+    assert.ok(matchesDemoAccount(a));
+    assert.ok(!matchesDemoAccount({ ...a, role: "ADMIN" }));
+    assert.ok(!matchesDemoAccount({ ...a, dept: "DAT" }));
+  }
+});

@@ -1,0 +1,215 @@
+.demo-picker .wrap {
+  max-width: 1100px;
+}
+.demo-badge {
+  margin-right: auto;
+  font-size: 0.8125rem;
+  color: var(--sub);
+}
+.demo-picker nav .guide-button {
+  color: var(--accent);
+  gap: 0.5rem;
+}
+.demo-heading {
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin: clamp(2rem, 5vh, 3.5rem) 0 1.6rem;
+}
+.demo-heading p {
+  margin-top: 0.55rem;
+}
+.demo-teams button span {
+  font-size: 0.6875rem;
+  border-radius: 0.32rem;
+  padding: 1px 5px;
+  background: var(--line);
+}
+.demo-teams button[aria-pressed="true"] span {
+  background: var(--soft);
+}
+.demo-tip {
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.demo-tip strong {
+  color: var(--ink);
+}
+.demo-tip svg {
+  color: var(--accent);
+}
+.demo-roles {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.demo-role {
+  --tile: #087e70;
+  padding: 1.3rem;
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 1.1rem;
+  text-align: left;
+  align-content: start;
+  gap: 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.35rem;
+  box-shadow: var(--shadow);
+}
+.demo-symbol {
+  display: grid;
+  place-items: center;
+  color: white;
+  border-radius: 28%;
+  aspect-ratio: 1;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--tile), white 18%),
+    var(--tile) 80%
+  );
+  box-shadow:
+    inset 0 1px 2px #ffffff5e,
+    inset 0 -1px 2px #10203620,
+    0 3px 6px color-mix(in srgb, var(--tile) 18%, transparent);
+}
+.demo-symbol svg {
+  width: 53%;
+  height: 53%;
+}
+.demo-role:nth-child(2),
+.demo-role:nth-child(7) {
+  --tile: #2266cd;
+}
+.demo-role:nth-child(3),
+.demo-role:nth-child(9) {
+  --tile: #6157bd;
+}
+.demo-role:nth-child(4) {
+  --tile: #324d75;
+}
+.demo-role:nth-child(5) {
+  --tile: #577188;
+}
+.demo-role:nth-child(6) {
+  --tile: #ac581c;
+}
+.demo-role > span:nth-child(2) {
+  display: contents;
+}
+.demo-role strong,
+.demo-role small {
+  grid-area: 1 / 2;
+}
+.demo-role strong {
+  align-self: start;
+  font-size: 1.075rem;
+  letter-spacing: -0.022em;
+  line-height: 1.25;
+  padding-block: 0.15rem 1.25rem;
+}
+.demo-role small {
+  align-self: end;
+  margin: 0;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  font-weight: 550;
+  animation: appear 0.18s ease-out;
+}
+.demo-desc {
+  grid-column: 1/-1;
+  font-size: 0.875rem;
+  color: var(--sub);
+  font-weight: 400;
+  text-wrap: pretty;
+}
+.demo-role > svg {
+  grid-area: 1 / 3;
+  color: var(--sub);
+}
+.demo-role:disabled {
+  opacity: 0.75;
+}
+.demo-role[aria-busy="true"] {
+  opacity: 1;
+  border-color: var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .demo-role:enabled:hover {
+    border-color: color-mix(in srgb, var(--tile) 36%, var(--line));
+    box-shadow:
+      0 9px 24px #22345312,
+      var(--shadow-small);
+    translate: 0 -2px;
+  }
+  .demo-role > svg {
+    transition: translate 0.2s ease-out;
+  }
+  .demo-role:enabled:hover > svg {
+    color: var(--tile);
+    translate: 2px 0;
+  }
+}
+.demo-note {
+  margin: 1.5rem 0 2rem;
+  font-size: 0.8125rem;
+  text-align: center;
+  text-wrap: balance;
+}
+@media (max-width: 60rem) {
+  .demo-roles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 42rem) {
+  .demo-picker nav .guide-button {
+    font-size: 0.8rem;
+    padding: 0 0.75rem;
+  }
+  .demo-badge {
+    display: none;
+  }
+  .demo-heading {
+    margin: 1.45rem 0 1rem;
+    gap: 1.1rem;
+  }
+  .demo-heading p {
+    font-size: 0.875rem;
+  }
+  .demo-teams {
+    width: 100%;
+  }
+  .demo-tip {
+    margin-bottom: 0.75rem;
+    font-size: 0.8125rem;
+  }
+  .demo-roles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+  .demo-role {
+    padding: 1rem;
+    grid-template-columns: 2.625rem minmax(0, 1fr) 1rem;
+    gap: 0.14rem 0.875rem;
+    border-radius: 1.15rem;
+  }
+  .demo-symbol,
+  .demo-role > svg {
+    grid-row: 1 / 3;
+  }
+  .demo-role strong {
+    font-size: 1rem;
+    padding: 0;
+  }
+  .demo-role small {
+    grid-area: 2 / 2;
+    font-size: 0.625rem;
+  }
+  .demo-desc {
+    font-size: 0.8125rem;
+    margin-top: 0.3rem;
+  }
+  .demo-note {
+    text-align: left;
+  }
+}

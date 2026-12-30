@@ -1,0 +1,159 @@
+// Exercise the actual UI with browser-local fixtures. No credentials or data writes.
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+});
+const url = "http://127.0.0.1:" + (process.env.GUIDE_PORT || "3200");
+try {
+  const page = await browser.newPage({ hasTouch: true });
+  const errors = [];
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  let settings;
+  await page.route("**/api/**", (route) => {
+    const req = route.request();
+    if (
+      req.method() !== "GET" ||
+      new URL(req.url()).pathname !== "/api/inbox"
+    ) {
+      errors.push(req.method() + " " + req.url());
+      return route.abort();
+    }
+    if (!settings)
+      return route.fulfill({
+        status: 401,
+        json: { error: "Silakan masuk kembali" },
+      });
+    return route.fulfill({
+      json: {
+        user: {
+          id: "SECRETARY-A",
+          role: "SECRETARY",
+          name: "Nadia Sari",
+          department: "Komersial",
+        },
+        reporting: true,
+        items: [],
+        drafts: [],
+        people: [{ id: "PIC", name: "Nia", manager: "M", managerName: "Mira" }],
+        preferences: { settings, locks: {} },
+      },
+    });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const dimensions = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    );
+    assert.ok(overflow <= 0, width + "px viewport overflow " + overflow);
+  };
+  const aligned = () => {
+    const marker = document.querySelector(".selection").getBoundingClientRect();
+    const button = document
+      .querySelector(".selection ~ [aria-pressed=true]")
+      .getBoundingClientRect();
+    return (
+      Math.abs(marker.left - button.left) < 1 &&
+      Math.abs(marker.right - button.right) < 1
+    );
+  };
+  await page.goto(url);
+  if (
+    (await page.locator("body").getAttribute("data-dat-mode")) === "synthetic"
+  ) {
+    await page.waitForSelector(".demo-role");
+    for (const width of [320, 390, 768, 1180, 1440]) {
+      await dimensions(width, 820);
+      await page.waitForFunction(aligned);
+    }
+    const buttons = page.locator(".demo-teams button");
+    await buttons.last().click();
+    await page.waitForSelector('[data-account="SECRETARY-B"]');
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".selection");
+      const [a, b] = document.querySelectorAll(".demo-teams button");
+      const x = el.getBoundingClientRect().left;
+      return (
+        x > a.getBoundingClientRect().left + 1 &&
+        x < b.getBoundingClientRect().left - 1
+      );
+    });
+    await buttons.first().evaluate((el) => el.click());
+    await page.waitForFunction(aligned);
+    await page.waitForSelector('[data-account="SECRETARY-A"]');
+    console.log("Department selection reversed and settled");
+  } else {
+    await page.getByLabel("ID pegawai").waitFor();
+    await dimensions(320, 640);
+    await page.getByText("Aktivasi akun", { exact: true }).click();
+    await page.getByLabel("Kode aktivasi").waitFor();
+  }
+  for (const [theme, mode, motion, systemMotion] of [
+    ["Corporate", "light", "system", "reduce"],
+    ["Ocean", "dark", "reduced", "no-preference"],
+    ["Violet", "dark", "system", "reduce"],
+  ]) {
+    settings = {
+      theme,
+      mode,
+      motion,
+      font: "system",
+      density: "roomy",
+      accent: "auto",
+      sidebar: "open",
+    };
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-reduced-motion", value: systemMotion },
+        { name: "prefers-contrast", value: "more" },
+        { name: "prefers-reduced-transparency", value: "reduce" },
+      ],
+    });
+    await page.reload();
+    await page.waitForSelector("html[data-theme=" + theme + "]");
+    for (const width of [320, 360, 390, 768, 1024, 1366, 360]) {
+      await dimensions(width, 810);
+      await page.waitForFunction(aligned);
+    }
+    assert.equal(
+      await page
+        .locator("nav")
+        .evaluate((el) => getComputedStyle(el).backdropFilter),
+      "none",
+    );
+    await page.locator("[data-guide=drafts]").click();
+    await page.getByText("Belum ada draf tersimpan.").waitFor();
+    assert.ok(await page.evaluate(aligned));
+    await page.locator("[data-guide=inbox]").click();
+    const trigger = page.getByRole("button", { name: "Tampilan", exact: true });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".sheet");
+    assert.equal(
+      await page
+        .locator(".sheet")
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "none",
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("aria-label") === "Tampilan",
+    );
+    console.log(
+      theme,
+      mode,
+      "reduced motion, solid surfaces, focus return and responsive layout passed",
+    );
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

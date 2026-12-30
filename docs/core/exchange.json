@@ -1,0 +1,150 @@
+[
+  {
+    "step": "Proposal",
+    "idempotencyKey": "cec64bf7-995d-5823-88de-4999bcfb80cf",
+    "body": {
+      "sourceSystemId": "CORE",
+      "sourceRecordId": "9",
+      "rootSourceRecordId": "9",
+      "sourceRevision": 0,
+      "proposalNumber": "SAMPLE-09",
+      "title": "Program etalase toko",
+      "proposalType": "MARKETING",
+      "departmentCode": "D01",
+      "submitterId": "EMP001",
+      "managerId": "EMP002",
+      "sentAt": "2026-12-29T01:30:00Z",
+      "approvalChain": [
+        {
+          "sequence": 1,
+          "actorId": "EMP001",
+          "status": "APPROVED",
+          "evidenceRef": "evidence-0-1",
+          "approvedAt": "2026-12-29T01:10:00Z",
+          "method": "ELECTRONIC"
+        },
+        {
+          "sequence": 2,
+          "actorId": "EMP002",
+          "status": "APPROVED",
+          "evidenceRef": "evidence-0-2",
+          "approvedAt": "2026-12-29T01:20:00Z",
+          "method": "ELECTRONIC"
+        },
+        {
+          "sequence": 3,
+          "role": "PRESIDENT_DIRECTOR",
+          "status": "PENDING"
+        }
+      ],
+      "documents": [
+        {
+          "order": 1,
+          "kind": "MAIN",
+          "type": "application/pdf",
+          "versionRef": "kontrak-1",
+          "bytes": 960,
+          "sha256": "0f2a2edb5f98ad82366021e0ebb8f346844c7b5292f6dbcac74ffa0bfc184ecb"
+        }
+      ]
+    }
+  },
+  {
+    "step": "Receipt",
+    "body": {
+      "datProposalId": "1156fa71-69c2-524c-a9ba-208814f72d8e",
+      "revisionId": "6702700c-e09e-5191-8076-8bad3b52f1c1",
+      "revisionNo": 0,
+      "status": "SUBMITTED"
+    }
+  },
+  {
+    "step": "Decision",
+    "idempotencyKey": "7798b490-c6ce-506d-9bed-974f0e000b04",
+    "body": {
+      "eventId": "7798b490-c6ce-506d-9bed-974f0e000b04",
+      "datProposalId": "1156fa71-69c2-524c-a9ba-208814f72d8e",
+      "revisionId": "6702700c-e09e-5191-8076-8bad3b52f1c1",
+      "revisionNo": 0,
+      "sourceSystemId": "CORE",
+      "sourceRecordId": "9",
+      "rootSourceRecordId": "9",
+      "decision": "REVISION_REQUIRED",
+      "method": "ELECTRONIC",
+      "decidedAt": "2026-12-29T03:00:00Z",
+      "releasedAt": "2026-12-29T03:10:00Z",
+      "reason": "Perbarui nilai, tanggal dan jangka waktu pembayaran."
+    }
+  },
+  {
+    "step": "Acknowledgment",
+    "body": {
+      "eventId": "7798b490-c6ce-506d-9bed-974f0e000b04",
+      "revisionId": "6702700c-e09e-5191-8076-8bad3b52f1c1",
+      "sourceSystemId": "CORE",
+      "status": "APPLIED"
+    }
+  },
+  {
+    "step": "Proposal",
+    "idempotencyKey": "114165d9-bcc7-54d9-9deb-72ab12c97a4c",
+    "body": {
+      "sourceSystemId": "CORE",
+      "sourceRecordId": "35",
+      "rootSourceRecordId": "9",
+      "sourceRevision": 1,
+      "previousSourceRecordId": "9",
+      "datProposalId": "1156fa71-69c2-524c-a9ba-208814f72d8e",
+      "revisionNote": "Perubahan nilai, tanggal dan jangka waktu pembayaran",
+      "proposalNumber": "SAMPLE-09",
+      "title": "Program etalase toko",
+      "proposalType": "MARKETING",
+      "departmentCode": "D01",
+      "submitterId": "EMP001",
+      "managerId": "EMP002",
+      "sentAt": "2026-12-29T05:30:00Z",
+      "approvalChain": [
+        {
+          "sequence": 1,
+          "actorId": "EMP001",
+          "status": "APPROVED",
+          "evidenceRef": "evidence-1-1",
+          "approvedAt": "2026-12-29T05:10:00Z",
+          "method": "ELECTRONIC"
+        },
+        {
+          "sequence": 2,
+          "actorId": "EMP002",
+          "status": "APPROVED",
+          "evidenceRef": "evidence-1-2",
+          "approvedAt": "2026-12-29T05:20:00Z",
+          "method": "ELECTRONIC"
+        },
+        {
+          "sequence": 3,
+          "role": "PRESIDENT_DIRECTOR",
+          "status": "PENDING"
+        }
+      ],
+      "documents": [
+        {
+          "order": 1,
+          "kind": "MAIN",
+          "type": "application/pdf",
+          "versionRef": "kontrak-2",
+          "bytes": 960,
+          "sha256": "e7199a502456407cd06a6d16532fbbc3d94851b668d0a04221d50131d800f9fd"
+        }
+      ]
+    }
+  },
+  {
+    "step": "Receipt",
+    "body": {
+      "datProposalId": "1156fa71-69c2-524c-a9ba-208814f72d8e",
+      "revisionId": "8a8afc90-53f9-53aa-8c93-eaf99eb1cead",
+      "revisionNo": 1,
+      "status": "SUBMITTED"
+    }
+  }
+]

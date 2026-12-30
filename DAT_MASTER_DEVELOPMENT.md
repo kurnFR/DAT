@@ -6,6 +6,16 @@ The G1 tests exercise A01–A05 for simulated source credentials, intake, upload
 
 **29 December 2026.** The [server runbook](docs/SERVER.md) covers the isolated synthetic installation and verification. Use the [production agreement](docs/PRODUCTION.md) and [OpenAPI draft](docs/production.openapi.yaml) for D1–D9 review. The intake example below illustrates lineage. The draft contract adds mandatory document sizes, digests and upstream approval times and methods.
 
+The separate [standalone installation](docs/STANDALONE.md) on port 3210 runs manual intake with administrator-managed employees, authenticator enrollment, ClamAV scanning, Indonesian and English OCR, manual release and a private SMTP test mailbox. All six manual decision combinations passed in a disposable database. The pilot on port 3200 retains its training accounts and 12 cases. Neither installation is authorized for live proposals.
+
+## Work sequence for CORE
+
+1. Keep the local pilot isolated. Continue manual intake, document scanning, account administration and responsive review work with synthetic examples. Redacted business samples remain pending.
+2. Review the [CORE integration request](docs/core/README.md) with IT. Validate the proposed exchange offline. CORE has no integration API yet. No server, database or source code access is assumed.
+3. Agree on a stable employee ID and account lifecycle for DAT credentials, Microsoft 365 and CORE sign-in. Identify the authority for department and manager assignments. Confirm whether CORE uses the same provider as Microsoft 365.
+4. Connect the approved sandbox only after the CORE team implements its side and IT approves network access. Test retries, result visibility, revisions and deactivation. Commission corporate email separately from the decision callback.
+5. Repeat the device, security, AI and recovery tests on the target infrastructure before cutover. Keep both intake channels in scope.
+
 ## 1. Start with two submissions and one inbox
 
 **First demonstration.** In a clean development environment, a synthetic source sends a complete chain and an authorized PIC submits a PDF with one JPG. Repeat each request. The Secretary sees two proposals, each at revision 0, with different channel labels. A user in another department sees neither. A separate test of Secretary upload on behalf of a PIC shows both identities in History.

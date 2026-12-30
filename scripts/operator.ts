@@ -5,6 +5,8 @@ import { policy } from "../lib/policy.ts";
 import { issuers, operate } from "../lib/identity.ts";
 import { sign } from "../lib/signatures.ts";
 
+if (process.env.DAT_TARGET === "standalone")
+  throw Error("Synthetic operator disabled");
 // Synthetic operator shell only. Never expose this dispatcher over HTTP.
 try {
   const input = JSON.parse(process.argv[2] ?? "{}");

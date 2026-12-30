@@ -1,0 +1,5 @@
+# Run the release candidate's read-only check on the target's own network.
+services:
+  web:
+    image: dat-shared:candidate
+    build: !reset null

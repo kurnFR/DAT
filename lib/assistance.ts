@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { run, raster } from "./doc-tools.ts";
+export { raster } from "./doc-tools.ts";
 import { type DB, digest } from "./db.ts";
 import { check } from "./intake.ts";
 
@@ -14,6 +15,8 @@ export type Snippet = {
 type Input = { revision: string; hash: string; pdf: Buffer; pages: number };
 type Captured = { revision: string; hash: string; lines: Snippet[] };
 export type Analysis = {
+  findings?: import("./sop.ts").Finding[];
+  policyVersion?: string;
   status: "READY" | "UNAVAILABLE";
   model: string;
   lines: Snippet[];
@@ -22,51 +25,15 @@ export type Analysis = {
   removed: Snippet[];
   suggestions: Snippet[];
 };
-const model = "tesseract-eng/extractive-v1";
-
-function run(binary: string, args: string[], bytes: Buffer) {
-  return new Promise<Buffer>((resolve, reject) => {
-    const proc = execFile(
-      binary,
-      args,
-      {
-        encoding: "buffer",
-        timeout: 6000,
-        maxBuffer: 8 * 1024 * 1024,
-        killSignal: "SIGKILL",
-        env: { LANG: "C", OMP_THREAD_LIMIT: "1", NODE_ENV: "production" },
-      },
-      (err, out) => (err ? reject(err) : resolve(out)),
-    );
-    proc.stdin!.on("error", reject);
-    proc.stdin!.end(bytes);
-  });
-}
-
-export function raster(pdf: Buffer, page: number) {
-  return run(
-    "/usr/bin/pdftoppm",
-    [
-      "-png",
-      "-singlefile",
-      "-scale-to",
-      "1400",
-      "-f",
-      String(page),
-      "-l",
-      String(page),
-      "-",
-    ],
-    pdf,
-  );
-}
+const language = process.env.DAT_TARGET === "standalone" ? "ind+eng" : "eng";
+const model = `tesseract-${language}/extractive-v1`;
 
 export async function recognize(pdf: Buffer, page: number) {
   const image = await raster(pdf, page);
   const text = (
     await run(
       "/usr/bin/tesseract",
-      ["stdin", "stdout", "-l", "eng", "--psm", "6", "tsv"],
+      ["stdin", "stdout", "-l", language, "--psm", "6", "tsv"],
       image,
     )
   ).toString();
@@ -206,11 +173,51 @@ export async function answer(
     403,
     "Asisten tidak mempunyai kewenangan tindakan.",
   );
+  if (
+    analysis.findings &&
+    /\bsop\b|apa (saja )?(yang (harus|perlu) (saya )?(cek|periksa|diperiksa)|tugas saya)/.test(
+      q,
+    )
+  ) {
+    const tasks = analysis.findings;
+    return {
+      text: tasks.length
+        ? tasks
+            .map((r, i) => {
+              const caution =
+                r.kind === "REQUIRED" && !r.count
+                  ? " Periksa manual karena kata kunci tidak terbaca."
+                  : "";
+              return (
+                i +
+                1 +
+                ". " +
+                r.name +
+                " (v" +
+                r.version +
+                "). " +
+                r.instruction +
+                caution
+              );
+            })
+            .join("\n")
+        : "Belum ada SOP aktif untuk proposal ini.",
+      citations: tasks
+        .flatMap((r) =>
+          r.matches
+            .filter((l) => page === undefined || l.page === page)
+            .slice(0, 1),
+        )
+        .slice(0, 6),
+    };
+  }
   if (analysis.status !== "READY")
     return { text: "AI UNAVAILABLE", citations: [] };
   if (/harga pasar|market price|internet|web|pesaing/.test(q))
     return { text: "Tidak ada sumber pasar terverifikasi.", citations: [] };
   if (/omzet|turnover/.test(q)) {
+    if (process.env.DAT_TARGET === "standalone")
+      return { text: "Sumber omzet belum terhubung.", citations: [] };
     const data = (
       await db.query(
         "SELECT period,idr,statement_timestamp() queried_at FROM demo_turnover WHERE dept=$1 ORDER BY period LIMIT 2",

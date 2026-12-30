@@ -1,3 +1,4 @@
+import { inspectStream } from "./clamd.ts";
 import { execFile } from "node:child_process";
 
 // This harmless marker is also the only test signature in the offline ClamAV database.
@@ -15,6 +16,8 @@ process.stdin.on("end",()=>process.exit(!size?2:Buffer.concat(parts).includes("$
 
 export async function scan(bytes: Buffer) {
   const mode = process.env.DAT_SCAN_MODE ?? "isolated";
+  if (process.env.DAT_TARGET === "standalone")
+    return mode === "clamd" && inspectStream(bytes);
   if (
     !["isolated", "clamav"].includes(mode) ||
     !bytes.length ||

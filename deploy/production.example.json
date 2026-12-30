@@ -17,12 +17,15 @@
     "callbackPath": "/api/auth/entra/callback",
     "requireMfa": true,
     "sourceFederationEnabled": false,
+    "localLoginEnabled": true,
+    "sourceIssuer": null,
+    "employeeIdMappingRef": null,
     "roleBindingsRef": null,
     "breakGlassProcedureRef": null
   },
   "source": {
     "enabled": false,
-    "id": null,
+    "id": "CORE",
     "origin": null,
     "allowedDepartments": [],
     "trustedPeerCertificateRef": null,
@@ -59,12 +62,20 @@
   "messages": {
     "source": "DISABLED",
     "manual": "DISABLED",
+    "email": {
+      "enabled": false,
+      "sender": null,
+      "transport": null,
+      "testRecipientRef": null
+    },
+    "whatsapp": { "enabled": false },
     "providerSecretRef": null,
     "approvedTemplateRef": null,
     "requireOptIn": true
   },
   "ai": {
     "localEndpoint": null,
+    "useExistingOllama": false,
     "modelVersion": null,
     "approvedViews": [],
     "externalProviders": [],

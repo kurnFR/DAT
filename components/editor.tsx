@@ -1,4 +1,5 @@
 "use client";
+import { useStandalone } from "./environment";
 import { useState, useRef } from "react";
 import {
   ArrowUp,
@@ -23,6 +24,7 @@ export function Editor({
   finish: (s: string) => void;
   refresh: () => Promise<void>;
 }) {
+  const localMode = useStandalone();
   const [fields, setFields] = useState(draft.fields),
     [version, setVersion] = useState(draft.version);
   const [saved, setSaved] = useState(draft.files),
@@ -71,7 +73,9 @@ export function Editor({
       }
       if (staged.some((f) => f.scan !== "CLEAN"))
         throw Error(
-          "Draf disimpan. Berkas dikarantina. Ganti seluruh daftar dengan berkas contoh.",
+          localMode
+            ? "Berkas dikarantina. Periksa berkas dan status pemindai sebelum mengunggah ulang."
+            : "Draf disimpan. Berkas dikarantina. Ganti seluruh daftar dengan berkas contoh.",
         );
       if (submit) {
         const r = await api<{ replay: boolean }>(
@@ -121,120 +125,42 @@ export function Editor({
         }}
       >
         <fieldset className="stack" disabled={busy}>
-          <label>
-            Judul proposal
-            <input
-              required
-              maxLength={140}
-              readOnly={!!(fields.correction || fields.resubmission)}
-              value={fields.title}
-              onChange={(e) => change({ title: e.target.value })}
-              placeholder="Contoh: Perlengkapan ruang kerja"
-            />
-          </label>
-          <div className="pair">
-            <label>
-              Nomor proposal
-              <input
-                required
-                maxLength={55}
-                readOnly={!!(fields.correction || fields.resubmission)}
-                value={fields.number}
-                onChange={(e) => change({ number: e.target.value })}
-                placeholder="PR-001"
-              />
-            </label>
-            <label>
-              Kategori
-              <input
-                required
-                maxLength={60}
-                readOnly={!!(fields.correction || fields.resubmission)}
-                value={fields.category}
-                onChange={(e) => change({ category: e.target.value })}
-              />
-            </label>
-          </div>
-          <div className="pair">
-            <label>
-              PIC
-              <select
-                disabled={!!(fields.correction || fields.resubmission)}
-                value={fields.pic}
-                onChange={(e) =>
-                  change({
-                    pic: e.target.value,
-                    manager: people.find((p) => p.id === e.target.value)!
-                      .manager,
-                  })
-                }
-              >
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Manajer
-              <input
-                readOnly
-                value={
-                  people.find((p) => p.id === fields.pic)?.managerName ?? ""
-                }
-              />
-            </label>
-          </div>
-          {fields.resubmission && (
-            <label>
-              Catatan perubahan
-              <input
-                maxLength={500}
-                value={fields.resubmission.note}
-                onChange={(e) =>
-                  change({
-                    resubmission: {
-                      ...fields.resubmission!,
-                      note: e.target.value,
-                    },
-                  })
-                }
-              />
-              <small>
-                Lampirkan bukti persetujuan PIC dan Manajer yang baru.
-              </small>
-            </label>
-          )}
-          <label>
-            Referensi persetujuan awal
-            <input
-              value={fields.evidence}
-              onChange={(e) => change({ evidence: e.target.value })}
-              maxLength={500}
-              placeholder="Nomor bukti persetujuan PIC dan Manajer"
-            />
-          </label>
+          <ProposalFields fields={fields} people={people} change={change} />
           <div>
             <strong>Berkas proposal</strong>
-            <p className="hint">
-              Gunakan berkas contoh di bawah. Berkas lain dikarantina atau
-              ditolak. Maksimal 5 berkas, masing-masing 2 MB.
-            </p>
-            <div className="row flex-wrap">
-              {[
-                "proposal.pdf",
-                "lampiran.jpg",
-                "bukti.png",
-                "kontrak-1.pdf",
-                "kontrak-2.pdf",
-              ].map((name) => (
-                <a key={name} href={"/api/samples/" + name} download>
+            {localMode ? (
+              <>
+                <p className="hint">
+                  PDF, JPG atau PNG. Maksimal 5 berkas uji, masing-masing 2 MB
+                  dan total 100 halaman. Unggah dokumen utama terlebih dahulu.
+                </p>
+                <a href="/contoh-proposal.pdf" download>
                   <Download />
-                  {name}
+                  Unduh PDF contoh
                 </a>
-              ))}
-            </div>
+              </>
+            ) : (
+              <>
+                <p className="hint">
+                  Gunakan berkas contoh di bawah. Berkas lain dikarantina atau
+                  ditolak. Maksimal 5 berkas, masing-masing 2 MB.
+                </p>
+                <div className="row flex-wrap">
+                  {[
+                    "proposal.pdf",
+                    "lampiran.jpg",
+                    "bukti.png",
+                    "kontrak-1.pdf",
+                    "kontrak-2.pdf",
+                  ].map((name) => (
+                    <a key={name} href={"/api/samples/" + name} download>
+                      <Download />
+                      {name}
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
           <input
             hidden
@@ -325,5 +251,109 @@ export function Editor({
         </fieldset>
       </form>
     </Sheet>
+  );
+}
+
+export function ProposalFields({
+  fields,
+  people,
+  change,
+}: {
+  fields: Fields;
+  people: Person[];
+  change: (patch: Partial<Fields>) => void;
+}) {
+  return (
+    <>
+      <label data-guide="title">
+        Judul proposal
+        <input
+          required
+          maxLength={140}
+          readOnly={!!(fields.correction || fields.resubmission)}
+          value={fields.title}
+          onChange={(e) => change({ title: e.target.value })}
+          placeholder="Contoh: Perlengkapan ruang kerja"
+        />
+      </label>
+      <div className="pair">
+        <label>
+          Nomor proposal
+          <input
+            required
+            maxLength={55}
+            readOnly={!!(fields.correction || fields.resubmission)}
+            value={fields.number}
+            onChange={(e) => change({ number: e.target.value })}
+            placeholder="PR-001"
+          />
+        </label>
+        <label>
+          Kategori
+          <input
+            required
+            maxLength={60}
+            readOnly={!!(fields.correction || fields.resubmission)}
+            value={fields.category}
+            onChange={(e) => change({ category: e.target.value })}
+          />
+        </label>
+      </div>
+      <div className="pair" data-guide="person">
+        <label>
+          PIC
+          <select
+            disabled={!!(fields.correction || fields.resubmission)}
+            value={fields.pic}
+            onChange={(e) =>
+              change({
+                pic: e.target.value,
+                manager: people.find((p) => p.id === e.target.value)!.manager,
+              })
+            }
+          >
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Manajer
+          <input
+            readOnly
+            value={people.find((p) => p.id === fields.pic)?.managerName ?? ""}
+          />
+        </label>
+      </div>
+      {fields.resubmission && (
+        <label>
+          Catatan perubahan
+          <input
+            maxLength={500}
+            value={fields.resubmission.note}
+            onChange={(e) =>
+              change({
+                resubmission: {
+                  ...fields.resubmission!,
+                  note: e.target.value,
+                },
+              })
+            }
+          />
+          <small>Lampirkan bukti persetujuan PIC dan Manajer yang baru.</small>
+        </label>
+      )}
+      <label data-guide="evidence">
+        Referensi persetujuan awal
+        <input
+          value={fields.evidence}
+          onChange={(e) => change({ evidence: e.target.value })}
+          maxLength={500}
+          placeholder="Nomor bukti persetujuan PIC dan Manajer"
+        />
+      </label>
+    </>
   );
 }

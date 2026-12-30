@@ -1,0 +1,12 @@
+\set ON_ERROR_STOP on
+\getenv owner_password OWNER_PASSWORD
+\getenv app_password APP_PASSWORD
+BEGIN;
+CREATE ROLE dat_owner LOGIN PASSWORD :'owner_password' CONNECTION LIMIT 4;
+CREATE ROLE dat_app LOGIN PASSWORD :'app_password' CONNECTION LIMIT 32;
+REVOKE ALL ON DATABASE dat_local FROM PUBLIC;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT ON DATABASE dat_local TO dat_owner, dat_app;
+GRANT USAGE, CREATE ON SCHEMA public TO dat_owner;
+GRANT USAGE ON SCHEMA public TO dat_app;
+COMMIT;

@@ -130,7 +130,7 @@ export async function auditWorkflow(db: pg.ClientBase) {
     if (!ok) failures.envelope = (failures.envelope ?? 0) + 1;
   }
   return {
-    mode: "synthetic",
+    mode: process.env.DAT_TARGET === "standalone" ? "standalone" : "synthetic",
     counts,
     failures,
     consistent: Object.keys(failures).length === 0,

@@ -1,11 +1,14 @@
+import { demoPickerEnabled } from "./demo-mode.ts";
 import { allowed, principal, report, live } from "./reporting.ts";
 import { preferences } from "./appearance.ts";
 import { releaseCommand, resultFile, optedIn } from "./release.ts";
 import { review } from "./review.ts";
 import { stamp, validateArtifact } from "./evidence.ts";
-import { current } from "./intake.ts";
+import { current, recordReceipt } from "./intake.ts";
 import {
   closeSession,
+  sessionKey,
+  startDemo,
   challenge,
   credential,
   local,
@@ -15,7 +18,8 @@ import {
 import { matches, envelope } from "./signatures.ts";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { config, digest, tx } from "./db.ts";
+import { administer, enroll } from "./standalone.ts";
+import { config, digest, tx, standalone } from "./db.ts";
 import { allSamples } from "./fixtures.ts";
 import {
   check,
@@ -44,7 +48,7 @@ const json = (value: unknown, status = 200, cookie?: string) =>
     headers: cookie ? { ...headers, "set-cookie": cookie } : headers,
   });
 const cookie = (value: string) =>
-  "dat_session=" +
+  (standalone ? "dat_local_session=" : "dat_session=") +
   value +
   "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" +
   (value ? 28800 : 0);
@@ -86,16 +90,84 @@ export async function handle(req: Request) {
     const path = url.pathname;
     const post = req.method === "POST";
     const source = post && path === "/api/v1/integrations/proposals";
+    let expectedOrigin = cfg.origin;
     check(req.method === "GET" || post, 405, "Metode tidak didukung");
+    const demo = demoPickerEnabled();
+    if (path === "/api/demo/start")
+      check(post && demo, 404, "Demo tidak tersedia.");
+    if (demo) {
+      const host = req.headers.get("host")?.toLowerCase();
+      if (host === "localhost:3200") expectedOrigin = "http://localhost:3200";
+      check(
+        host === new URL(expectedOrigin).host,
+        403,
+        "Buka demo di http://127.0.0.1:3200 atau http://localhost:3200.",
+      );
+    }
+    if (standalone) {
+      check(
+        !source &&
+          !path.startsWith("/api/federation/") &&
+          !path.startsWith("/api/samples/") &&
+          path !== "/api/credential" &&
+          path !== "/api/consent",
+        404,
+        "Layanan tidak tersedia",
+      );
+      // Keep each loopback name paired with its own browser origin.
+      const host = req.headers.get("host")?.toLowerCase();
+      if (host === "localhost:3210") expectedOrigin = "http://localhost:3210";
+      check(
+        host === new URL(expectedOrigin).host,
+        403,
+        "Host tidak valid. Buka DAT di http://127.0.0.1:3210 atau http://localhost:3210.",
+      );
+    }
     if (post && !source)
       check(
-        req.headers.get("origin") === cfg.origin,
+        req.headers.get("origin") === expectedOrigin,
         403,
         "Origin tidak valid",
       );
     if (!post && path === "/api/health") {
       await tx((db) => db.query("SELECT id FROM proposals LIMIT 0"));
-      return json({ ok: true, mode: "synthetic" });
+      return json({ ok: true, mode: standalone ? "standalone" : "synthetic" });
+    }
+    const token = req.headers
+      .get("cookie")
+      ?.match(
+        standalone
+          ? /(?:^|;\s*)dat_local_session=([a-f0-9]{64})(?:;|$)/
+          : demo
+            ? /(?:^|;\s*)dat_session=((?:demo\.)?[a-f0-9]{64})(?:;|$)/
+            : /(?:^|;\s*)dat_session=([a-f0-9]{64})(?:;|$)/,
+      )?.[1];
+    if (path === "/api/demo/start") {
+      const input = await body(req);
+      return await tx(async (db) => {
+        const next = await startDemo(db, input);
+        if (token) await closeSession(db, sessionKey(token), "REPLACED");
+        return json({ ok: true }, 200, cookie(next));
+      });
+    }
+    if (
+      standalone &&
+      post &&
+      (path === "/api/enroll" || path === "/api/activate")
+    ) {
+      const input = await body(req);
+      return await tx(async (db) => {
+        const result = await enroll(db, input, path === "/api/activate");
+        if (result.id) {
+          if (token) await closeSession(db, sessionKey(token), "REPLACED");
+          return json(
+            { id: result.id },
+            200,
+            cookie(await session(db, result.id)),
+          );
+        }
+        return json(result);
+      });
     }
     const key = req.headers.get("idempotency-key") ?? "";
     if (source) {
@@ -196,9 +268,6 @@ export async function handle(req: Request) {
           "; HttpOnly; SameSite=Strict; Path=/api/federation; Max-Age=120",
       );
     }
-    const token = req.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)dat_session=([a-f0-9]{64})(?:;|$)/)?.[1];
     if (
       post &&
       (path === "/api/login" || path === "/api/federation/complete")
@@ -219,7 +288,7 @@ export async function handle(req: Request) {
             401,
           );
         // Successful identity replacement also ends the previous browser's stream.
-        if (token) await closeSession(db, digest(token), "REPLACED");
+        if (token) await closeSession(db, sessionKey(token), "REPLACED");
         return json(
           { id: identity.id },
           200,
@@ -228,7 +297,7 @@ export async function handle(req: Request) {
       });
     }
     check(token, 401, "Silakan masuk kembali");
-    const sid = digest(token);
+    const sid = sessionKey(token);
     if (!post && path === "/api/dashboard/stream") return await live(req, sid);
     if (post && path === "/api/logout") {
       // Delete directly instead of upgrading two concurrent shared session locks.
@@ -255,11 +324,74 @@ export async function handle(req: Request) {
       post && path !== "/api/logout"
         ? await read(
             req,
-            isDraft ? 10600000 : evidence || workspace ? 3000000 : 32768,
+            isDraft
+              ? 10600000
+              : standalone && evidence
+                ? 26000000
+                : evidence || workspace
+                  ? 3000000
+                  : 32768,
           )
         : null;
     const result = await tx(async (db) => {
       const user = await principal(db, sid);
+      if (standalone && path === "/api/admin")
+        return json(
+          await administer(
+            db,
+            user,
+            post ? JSON.parse(raw!.toString()) : undefined,
+          ),
+        );
+      if (user.role === "ADMIN") {
+        check(standalone && !post);
+        if (path === "/api/admin/proposals") return json(await inbox(db, user));
+        const readOnly = path.match(
+          /^\/api\/(proposals|files|admin\/book|admin\/final)\/([^/]+)$/,
+        );
+        if (readOnly) {
+          const kind = readOnly[1],
+            id = z.uuid().parse(readOnly[2]);
+          await db.query(
+            "INSERT INTO account_changes(administrator,action,target) VALUES($1,$2,$3)",
+            [user.id, kind === "proposals" ? "VIEW" : "DOWNLOAD", id],
+          );
+          if (kind === "files") return binary(await download(db, user, id));
+          if (kind === "proposals") {
+            const item = await detail(db, user, id);
+            const overview = (
+              await db.query(
+                `SELECT EXISTS(SELECT FROM books WHERE revision=$1) AS book,
+             (SELECT json_agg(json_build_object('actor',actor,'event',event,'at',occurred_at) ORDER BY id)
+              FROM review_events WHERE revision=$1 AND event IN ('RECEIVED','PRINTED','FORWARDED','DECIDED','REVOKED')) AS events,
+             (SELECT reason FROM director_decisions WHERE revision=$1) AS reason`,
+                [item.revision],
+              )
+            ).rows[0];
+            return json({ ...item, overview });
+          }
+          const file = (
+            await db.query(
+              kind === "admin/book"
+                ? "SELECT pdf,hash FROM books WHERE revision=$1"
+                : "SELECT pdf,hash FROM approval_artifacts a WHERE revision=$1 AND NOT EXISTS(SELECT FROM approval_revocations WHERE revision=a.revision)",
+              [id],
+            )
+          ).rows[0];
+          check(
+            file && digest(file.pdf) === file.hash,
+            404,
+            "Dokumen tidak tersedia.",
+          );
+          return binary({
+            bytes: file.pdf,
+            filename:
+              (kind === "admin/book" ? "buku-" : "hasil-") + id + ".pdf",
+          });
+        }
+        check(path === "/api/inbox");
+        return json({ user, preferences: await preferences(db, user) });
+      }
       if (path === "/api/preferences")
         return json(
           await preferences(
@@ -320,10 +452,7 @@ export async function handle(req: Request) {
           409,
           "Revisi tidak aktif",
         );
-        await db.query(
-          "INSERT INTO review_events(revision,actor,role,event) VALUES($1,$2,'SECRETARY','RECEIVED') ON CONFLICT DO NOTHING",
-          [revision, user.id],
-        );
+        await recordReceipt(db, user, revision);
         return json({ ok: true });
       }
       if (workspace) {

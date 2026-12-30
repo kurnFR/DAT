@@ -276,6 +276,7 @@ test("ordered uploads, repeat manual click, scope checks and separate verificati
   );
   const verified = (await call(path, sec)).value;
   assert.equal(verified.verified, true);
+  assert.equal(verified.received, true);
   assert.equal(verified.history.length, 2);
   assert.equal(verified.history[1].actor, "SECRETARY-A");
   assert.equal(verified.history[1].book_hash, bookHash);
@@ -791,6 +792,29 @@ test("02C 9 → 35 → 48, ACK gate, stale/forked chains, fresh approvals, singl
   );
   assert.equal((await call(path, other)).status, 404);
   assert.equal((await call(path + "/ack", sec, {})).status, 404);
+});
+test("A manual correction records one receipt without verifying or forwarding", async () => {
+  const initial = fields();
+  await call("/drafts", pic, await form(initial));
+  const saved = await call(
+    "/submit",
+    pic,
+    { id: initial.id, version: 1 },
+    initial.id,
+  );
+  const { revisionId: revision, datProposalId: proposal } = saved.value;
+  const path = "/proposals/" + proposal;
+  assert.equal((await call(path, sec)).value.received, false);
+  const request = { revision, reason: "Periksa lampiran" };
+  assert.equal((await call(path + "/correction", pic, request)).status, 403);
+  assert.equal((await call(path, sec)).value.received, false);
+  for (let i = 0; i < 2; i++) {
+    const result = await call(path + "/correction", sec, request);
+    assert.equal(result.status, 200);
+    assert.equal(result.value.received, true);
+    assert.equal(result.value.verified, false);
+    assert.equal(result.value.forwarded, false);
+  }
 });
 test("02C correction preserves book and audit, supersedes stale verification and stays in revision zero", async () => {
   const initial = fields();
