@@ -245,11 +245,8 @@
   --line: #d2d2d7;
   --ink: #1d1d1f;
   --sub: #6e6e73;
-  --tile: 0.9rem;
+  --tile: 1.05rem;
   --mark: #0071e3;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    system-ui, sans-serif;
 }
 :root[data-theme="Apple"][data-dark="true"] {
   --brand: #f5f5f7;
@@ -372,28 +369,44 @@
   }
 }
 :root[data-theme="Apple"] {
-  --brand: #1d1d1f;
-  --tone: #0071e3;
-  --muted: #f5f5f7;
-  --surface: #ffffff;
-  --line: #d2d2d7;
-  --ink: #1d1d1f;
-  --sub: #6e6e73;
-  --tile: 0.9rem;
-  --mark: #0071e3;
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     system-ui, sans-serif;
+  & body {
+    background-image: none;
+    background-color: var(--muted);
+  }
+  & .workspace-nav {
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border-right: 1px solid var(--line);
+  }
+  & .workspace-nav .tabs .selection {
+    background: color-mix(in srgb, var(--tone) 14%, transparent);
+    border-radius: 0.7rem;
+  }
+  & .stats .stat,
+  & .panel {
+    border-radius: 1.05rem;
+    box-shadow: 0 1px 2px #0000000a;
+  }
+  & .title .guide-actions button,
+  & .primary,
+  & .secondary {
+    border-radius: 999px;
+  }
+  & .primary {
+    background: var(--tone);
+    color: #fff;
+  }
 }
-:root[data-theme="Apple"][data-dark="true"] {
-  --brand: #f5f5f7;
-  --tone: #2997ff;
-  --muted: #000000;
-  --surface: #1c1c1e;
-  --line: #38383a;
-  --ink: #f5f5f7;
-  --sub: #a1a1a6;
-  --mark: #2997ff;
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-theme="Apple"] .workspace-nav {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 :root[data-theme="Indigo"] {
   & body {
