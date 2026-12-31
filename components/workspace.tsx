@@ -1,4 +1,14 @@
 "use client";
+import {
+  AnnotationTools,
+  StyledText,
+  TextEditor,
+  tools,
+  type Tool,
+  type TextMark,
+} from "./annotation-tools";
+import { hex, textDefaults, type Point } from "../lib/annotations";
+import type { Mark } from "../lib/review";
 import { ReasonPicker } from "./reason-picker";
 import { incomplete } from "../lib/reasons";
 import { QuestionButton } from "./questions";
@@ -15,18 +25,16 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Comparison, Summary } from "./v2-review";
 import { disabled, type Flags } from "../lib/v2";
 import { changes, type Change } from "../lib/comparison";
+import { ReviewDivider } from "./review-divider";
 import { BookPages } from "./book-pages";
 import { ForwardPrompt } from "./forward-prompt";
 import { Correction } from "./correction";
 import { useStandalone } from "./environment";
+import { useState, useEffect, useRef, type RefObject } from "react";
 import {
-  useState,
-  useEffect,
-  useRef,
-  type RefObject,
-  type PointerEvent,
-} from "react";
-import {
+  Eye,
+  EyeOff,
+  Highlighter,
   PanelRightClose,
   PanelRightOpen,
   Pin,
@@ -49,34 +57,15 @@ import {
   Minus,
   Maximize,
   Minimize,
-  Redo2,
-  Hand,
   ScanLine,
   ChevronLeft,
   ChevronRight,
-  PenLine,
-  Highlighter,
-  Strikethrough,
-  Signature,
-  Undo2,
   FileCheck2,
 } from "lucide-react";
 import { api, date, errorText, label, type Detail } from "../lib/client";
 import { lineAnchor } from "../lib/highlights";
 import type { Analysis, Snippet } from "../lib/assistance";
 
-const palette = {
-  teal: "#067862",
-  red: "#bb3445",
-  blue: "#195ac1",
-  gold: "#f8b900",
-};
-const tools = {
-  PEN: ["Pena", PenLine],
-  SIGN: ["Paraf", Signature],
-  HIGHLIGHT: ["Stabilo", Highlighter],
-  STRIKE: ["Coret", Strikethrough],
-} as const;
 export const outcomes = {
   APPROVED: "Setujui",
   REJECTED: "Tolak",
@@ -87,15 +76,6 @@ export const pendingLabels: Record<string, string> = {
   REJECTED: "Ditolak · belum dirilis",
   REVISION_REQUIRED: "Revisi · belum dirilis",
   REVOKED: "Bukti dicabut",
-};
-type Point = [number, number];
-type Color = keyof typeof palette;
-type Mark = {
-  kind: keyof typeof tools | "AI";
-  points: Point[];
-  page: number;
-  color: Color;
-  quote?: string;
 };
 type Layer = {
   actor: string;
@@ -153,7 +133,7 @@ const events: Record<string, string> = {
   DECIDED: "Diputuskan",
   REVOKED: "Dicabut",
 };
-const aiMark = (s: Snippet, color: Color): Mark => ({
+const aiMark = (s: Snippet, color: string): Mark => ({
   kind: "AI",
   color,
   page: s.page,
@@ -167,14 +147,64 @@ function Ink({
   mark,
   automatic,
   focused,
+  textIndex,
 }: {
   mark: Mark;
+  textIndex?: number;
   automatic?: boolean;
   focused?: boolean;
 }) {
   const { points, color, kind } = mark;
   const [x, y] = points[0],
     [u, v] = points.at(-1)!;
+  if (kind === "TEXT")
+    return (
+      <foreignObject
+        data-annotation="TEXT"
+        x={Math.min(x * 1000, 560)}
+        y={0}
+        width={440}
+        height={1415}
+        pointerEvents="none"
+      >
+        <div className="annotation-anchor">
+          <div style={{ height: y * 1415 }} />
+          <div
+            data-text-index={textIndex}
+            style={{ pointerEvents: textIndex === undefined ? "none" : "auto" }}
+          >
+            <StyledText mark={mark} />
+          </div>
+        </div>
+      </foreignObject>
+    );
+  if (kind === "RECT" || kind === "ELLIPSE") {
+    const width = Math.abs(x - u) * 1000,
+      height = Math.abs(y - v) * 1415;
+    const line = {
+      stroke: hex(color),
+      strokeWidth: 4,
+      fill: "none",
+      "data-annotation": kind,
+    };
+    return kind === "RECT" ? (
+      <rect
+        {...line}
+        x={Math.min(x, u) * 1000}
+        y={Math.min(y, v) * 1415}
+        width={width}
+        height={height}
+      />
+    ) : (
+      <ellipse
+        {...line}
+        cx={(x + u) * 500}
+        cy={(y + v) * 707.5}
+        rx={width / 2}
+        ry={height / 2}
+      />
+    );
+  }
   if (kind === "AI" || kind === "HIGHLIGHT")
     return (
       <rect
@@ -184,7 +214,7 @@ function Ink({
         y={Math.min(y, v) * 1415}
         width={Math.abs(x - u) * 1000}
         height={Math.max(12, Math.abs(y - v) * 1415)}
-        fill={palette[color]}
+        fill={hex(color)}
         fillOpacity={automatic ? 0.44 : 0.33}
       />
     );
@@ -193,7 +223,7 @@ function Ink({
     <polyline
       points={path.map(([x, y]) => [1000 * x, 1415 * y].join(",")).join(" ")}
       fill="none"
-      stroke={palette[color]}
+      stroke={hex(color)}
       strokeWidth={4}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -286,8 +316,7 @@ export function Workspace({
   const [layout, setLayout] = useState("balanced"),
     [split, setSplit] = useState(50);
   const onlyOld = !!original && layout === "old";
-  const showBoth =
-    !!original && !narrow && (layout === "balanced" || layout === "ai");
+  const showBoth = !!original && !narrow && layout === "balanced";
   const layoutKey =
     "dat:v2:layout:" + user.id + ":" + (narrow ? "compact" : "wide");
   useEffect(() => {
@@ -296,7 +325,7 @@ export function Workspace({
     setSplit(50);
     try {
       const pref = JSON.parse(localStorage.getItem(layoutKey) ?? "null");
-      if (["balanced", "ai", "current"].includes(pref?.layout))
+      if (["balanced", "current"].includes(pref?.layout))
         setLayout(pref.layout);
       if (pref?.split >= 30 && pref.split <= 70) setSplit(pref.split);
     } catch {}
@@ -304,7 +333,6 @@ export function Workspace({
   function preset(next: string, width = split) {
     setLayout(next);
     setSplit(width);
-    if (next === "ai") setPanel(true);
     if (next !== "old")
       try {
         localStorage.setItem(
@@ -363,7 +391,9 @@ export function Workspace({
   const [checked, setChecked] = useState(false),
     [downloaded, setDownloaded] = useState(false);
   const [readyPages, setReadyPages] = useState<Set<number>>(() => new Set());
-  const [redo, setRedo] = useState<Mark[]>([]);
+  const [undo, setUndo] = useState<Mark[][]>([]);
+  const [redo, setRedo] = useState<Mark[][]>([]);
+  const [editing, editText] = useState<{ mark: TextMark; index: number }>();
   const positionKey =
     "dat:page:" + user.id + ":" + item.revision + ":" + book.hash;
   const [start] = useState(() => {
@@ -384,6 +414,7 @@ export function Workspace({
     return { page: 1, zoom: 100 };
   });
   const [zoom, setZoom] = useState<number>(start.zoom);
+  const [showMarks, setShowMarks] = useState(true);
   const [showHighlights, setShowHighlights] = useState(true);
   const [focusLine, setFocusLine] = useState<Snippet>();
   const [handled, setHandled] = useState<Set<string>>(() => new Set());
@@ -393,11 +424,12 @@ export function Workspace({
     [busy, setBusy] = useState(false),
     [note, setNote] = useState(""),
     [marks, setMarks] = useState<Mark[]>([]),
-    [stroke, setStroke] = useState<Mark>(),
+    [stroke, setStroke] = useState<Exclude<Mark, TextMark>>(),
     [dirty, setDirty] = useState(false),
     [saving, setSaving] = useState(false);
-  const [tool, setTool] = useState<keyof typeof tools | null>(null),
-    [color, setColor] = useState<Color>("teal"),
+  const [tool, setTool] = useState<Tool | null>(null),
+    [penColor, setPenColor] = useState("teal"),
+    [markerColor, setMarkerColor] = useState("gold"),
     [query, setQuery] = useState(""),
     [answer, setAnswer] = useState<Answer>(),
     [target, setTarget] = useState<Snippet>();
@@ -427,7 +459,7 @@ export function Workspace({
       if (!document.fullscreenElement) setFull(false);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !document.querySelector(".annotation-dialog")) {
         e.preventDefault();
         e.stopPropagation();
         exitFull();
@@ -475,6 +507,9 @@ export function Workspace({
     version.current = s.version;
     const own = s.layers.find((l) => l.actor === user.id);
     setMarks(own?.marks ?? []);
+    setUndo([]);
+    setRedo([]);
+    editText(undefined);
     latest.current = { marks: own?.marks ?? [], note: own?.note ?? "" };
     setNote(own?.note ?? "");
     setDirty(false);
@@ -519,7 +554,7 @@ export function Workspace({
     return pending.current;
   }
   useEffect(() => {
-    flush.current = busy || !!stroke ? async () => false : save;
+    flush.current = busy || !!stroke || !!editing ? async () => false : save;
     if (!dirty) return;
     const guard = (e: BeforeUnloadEvent) => {
       e.preventDefault();
@@ -531,7 +566,7 @@ export function Workspace({
       clearTimeout(timer);
       window.removeEventListener("beforeunload", guard);
     };
-  }, [dirty, marks, note, busy, stroke]);
+  }, [dirty, marks, note, busy, stroke, editing]);
   async function perform(op: () => Promise<void>) {
     if (busy || saving) return;
     setBusy(true);
@@ -544,14 +579,40 @@ export function Workspace({
       setBusy(false);
     }
   }
-  function update(m: Mark[], history: Mark[] = []) {
-    setRedo(history);
+  function update(m: Mark[], direction: "undo" | "redo" | "edit" = "edit") {
+    setShowMarks(true);
+    setUndo(
+      direction === "undo" ? undo.slice(0, -1) : [...undo.slice(-59), marks],
+    );
+    setRedo(
+      direction === "undo"
+        ? [...redo, marks]
+        : direction === "redo"
+          ? redo.slice(0, -1)
+          : [],
+    );
     latest.current.marks = m;
     edits.current++;
     setMarks(m);
     setDirty(true);
   }
-  function position(e: PointerEvent<SVGSVGElement>): Point {
+  function startText(page: number, point: Point, index = -1) {
+    const existing = marks[index];
+    if (existing?.kind === "TEXT") editText({ mark: existing, index });
+    else if (marks.length < 60)
+      editText({
+        index: -1,
+        mark: {
+          kind: "TEXT",
+          points: [point],
+          page,
+          color: penColor,
+          text: "",
+          ...textDefaults,
+        },
+      });
+  }
+  function position(e: React.MouseEvent<SVGSVGElement>): Point {
     const rect = e.currentTarget.getBoundingClientRect();
     const unit = (v: number) =>
       Math.min(1, Math.max(0, Math.round(v * 10000) / 10000));
@@ -646,14 +707,14 @@ export function Workspace({
       ? hints.indexOf(focusLine)
       : -1;
   const active = [
-    ...readOnly.flatMap((l) => l.marks),
-    ...marks,
+    ...(showMarks ? readOnly.flatMap((l) => l.marks) : []),
+    ...(showMarks ? marks : []),
     ...(stroke ? [stroke] : []),
-    ...(target ? [aiMark(target, color)] : []),
+    ...(target ? [aiMark(target, markerColor)] : []),
   ];
   function applyTarget(line: Snippet) {
     setHandled((old) => new Set(old).add(lineAnchor(line)));
-    update([...marks, aiMark(line, color)]);
+    update([...marks, aiMark(line, markerColor)]);
     setTarget(undefined);
   }
   const preview = target && (
@@ -808,7 +869,6 @@ export function Workspace({
     <div
       className={reader ? "desk director-desk" : "desk"}
       data-v2={flags.workspace}
-      data-focus={flags.workspace && layout === "ai" ? "ai" : undefined}
       data-panel={panel}
     >
       <div
@@ -922,94 +982,73 @@ export function Workspace({
           )}
         </div>
         {editable && !onlyOld && (
-          <div className="toolbar">
-            <button
-              aria-pressed={!tool}
-              onClick={() => setTool(null)}
-              title="Geser halaman tanpa menandai"
-            >
-              <Hand />
-              Baca
-            </button>
-            {(Object.keys(tools) as (keyof typeof tools)[]).map((t) => {
-              const [title, Icon] = tools[t];
-              return (
-                <button
-                  key={t}
-                  aria-pressed={tool === t}
-                  onClick={() => {
-                    setTool(t);
-                    if (t === "HIGHLIGHT") setColor("gold");
-                    else if (tool === "HIGHLIGHT") setColor("teal");
-                  }}
-                >
-                  <Icon />
-                  {title}
-                </button>
-              );
-            })}
-            <button
-              disabled={blocked || !marks.length}
-              onClick={() =>
-                update(marks.slice(0, -1), [...redo, marks.at(-1)!])
-              }
-            >
-              <Undo2 />
-              Urungkan
-            </button>
-            <button
-              disabled={blocked || !redo.length}
-              onClick={() =>
-                update([...marks, redo.at(-1)!], redo.slice(0, -1))
-              }
-            >
-              <Redo2 />
-              Ulangi
-            </button>
-            <div className="row">
-              {(Object.keys(palette) as Color[]).map((c) => (
-                <button
-                  key={c}
-                  aria-label={c}
-                  aria-pressed={color === c}
-                  className="swatch"
-                  style={{ background: palette[c] }}
-                  onClick={() => setColor(c)}
-                />
-              ))}
-            </div>
-          </div>
+          <AnnotationTools
+            tool={tool}
+            visible={showMarks}
+            toggleVisible={() => {
+              setTool(null);
+              setShowMarks(!showMarks);
+            }}
+            select={(next) => {
+              setShowMarks(true);
+              setTool(next);
+            }}
+            ink={penColor}
+            setInk={setPenColor}
+            marker={markerColor}
+            setMarker={setMarkerColor}
+            blocked={busy || !!stroke}
+            limit={marks.length >= 60}
+            undo={
+              undo.length || marks.length
+                ? () => update(undo.at(-1) ?? marks.slice(0, -1), "undo")
+                : undefined
+            }
+            redo={redo.length ? () => update(redo.at(-1)!, "redo") : undefined}
+          />
         )}
-        {flags.workspace && (!narrow || original) && (
-          <div className="v2-presets">
-            {original && (
-              <button aria-pressed={onlyOld} onClick={() => preset("old")}>
-                Original
-              </button>
-            )}
-            {original && !narrow && (
-              <button
-                aria-pressed={showBoth && layout === "balanced"}
-                onClick={() => preset("balanced", 50)}
-              >
-                Seimbang
-              </button>
-            )}
+        {!editable &&
+          !onlyOld &&
+          state.layers.some((l) => l.marks.length > 0) && (
             <button
-              aria-pressed={!onlyOld && !showBoth && layout !== "ai"}
-              onClick={() => preset("current")}
+              type="button"
+              className="annotation-reopen secondary"
+              onClick={() => setShowMarks(!showMarks)}
             >
-              Revisi aktif
+              {showMarks ? <Eye /> : <EyeOff />}
+              {showMarks ? "Sembunyikan anotasi" : "Tampilkan anotasi"}
+            </button>
+          )}
+        {editable && editing && (
+          <TextEditor
+            initial={editing.mark}
+            marker={markerColor}
+            close={() => editText(undefined)}
+            commit={(next) => {
+              update(
+                editing.index < 0
+                  ? [...marks, next]
+                  : marks.map((m, i) => (i === editing.index ? next : m)),
+              );
+              editText(undefined);
+              setTool(null);
+            }}
+          />
+        )}
+        {original && (
+          <div className="v2-presets">
+            <button
+              aria-pressed={onlyOld}
+              onClick={() => preset(onlyOld ? "current" : "old")}
+            >
+              {onlyOld ? "Kembali ke revisi" : "Original"}
             </button>
             {!narrow && (
               <button
-                aria-pressed={layout === "ai" && panel}
-                onClick={() => {
-                  preset("ai");
-                  setTab("review");
-                }}
+                aria-pressed={showBoth}
+                onClick={() => preset(showBoth ? "current" : "balanced")}
               >
-                Fokus AI
+                {showBoth ? "Tutup perbandingan" : "Seimbang"}
               </button>
             )}
             {showBoth && (
@@ -1071,7 +1110,7 @@ export function Workspace({
             inert={onlyOld}
             data-hidden={onlyOld}
           >
-            {flags.workspace && (
+            {original && (
               <div className="v2-caption">
                 Revisi aktif · R{item.revision_no}.{item.snapshot_no} ·{" "}
                 {book.hash.slice(0, 8)}{" "}
@@ -1099,13 +1138,38 @@ export function Workspace({
                   viewBox="0 0 1000 1415"
                   preserveAspectRatio="none"
                   style={{
-                    touchAction: editable && tool ? "none" : "auto",
+                    touchAction:
+                      editable && tool && tool !== "TEXT" ? "none" : "auto",
                     cursor: editable && tool ? "crosshair" : "auto",
+                  }}
+                  tabIndex={editable && tool === "TEXT" ? 0 : undefined}
+                  onKeyDown={(e) => {
+                    if (
+                      editable &&
+                      !busy &&
+                      tool === "TEXT" &&
+                      e.key === "Enter"
+                    ) {
+                      e.preventDefault();
+                      startText(page, [0.28, 0.45]);
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (!editable || busy || tool !== "TEXT") return;
+                    const hit = (e.target as Element).closest<HTMLElement>(
+                      "[data-text-index]",
+                    );
+                    startText(
+                      page,
+                      position(e),
+                      Number(hit?.dataset.textIndex ?? -1),
+                    );
                   }}
                   onPointerDown={(e) => {
                     if (
                       !editable ||
                       !tool ||
+                      tool === "TEXT" ||
                       !e.currentTarget.parentElement?.querySelector("img")
                         ?.naturalWidth ||
                       e.button !== 0 ||
@@ -1118,30 +1182,36 @@ export function Workspace({
                     setStroke({
                       page,
                       kind: tool,
-                      color,
+                      color: tool === "HIGHLIGHT" ? markerColor : penColor,
                       points: [position(e)],
                     });
                   }}
                   onPointerMove={(e) => {
-                    if (
-                      stroke?.page === page &&
-                      e.isPrimary &&
-                      stroke.points.length < 399
-                    )
-                      setStroke({
-                        ...stroke,
-                        points: [...stroke.points, position(e)],
-                      });
+                    if (stroke?.page !== page || !e.isPrimary) return;
+                    const p = position(e);
+                    if (stroke.kind !== "PEN" && stroke.kind !== "SIGN")
+                      setStroke({ ...stroke, points: [stroke.points[0], p] });
+                    else if (stroke.points.length < 399)
+                      setStroke({ ...stroke, points: [...stroke.points, p] });
                   }}
                   onPointerCancel={() => setStroke(undefined)}
                   onLostPointerCapture={() => setStroke(undefined)}
                   onPointerUp={(e) => {
                     if (stroke?.page !== page || !e.isPrimary) return;
-                    update([
-                      ...marks,
-                      { ...stroke, points: [...stroke.points, position(e)] },
-                    ]);
                     setStroke(undefined);
+                    const end = position(e),
+                      first = stroke.points[0];
+                    if (
+                      (stroke.kind === "RECT" || stroke.kind === "ELLIPSE") &&
+                      (Math.abs(first[0] - end[0]) < 0.003 ||
+                        Math.abs(first[1] - end[1]) < 0.003)
+                    )
+                      return;
+                    const points =
+                      stroke.kind === "PEN" || stroke.kind === "SIGN"
+                        ? [...stroke.points, end]
+                        : [first, end];
+                    update([...marks, { ...stroke, points }]);
                   }}
                 >
                   {showHighlights &&
@@ -1164,7 +1234,18 @@ export function Workspace({
                   {active
                     .filter((m) => m.page === page)
                     .map((m, i) => (
-                      <Ink key={i} mark={m} />
+                      <Ink
+                        key={i}
+                        mark={m}
+                        textIndex={
+                          editable &&
+                          tool === "TEXT" &&
+                          m.kind === "TEXT" &&
+                          marks.includes(m)
+                            ? marks.indexOf(m)
+                            : undefined
+                        }
+                      />
                     ))}
                 </svg>
               )}
@@ -1218,6 +1299,13 @@ export function Workspace({
         )}
       </div>
       {reader && panel && <div className="reader-shade" onClick={hidePanel} />}
+      {reader && panel && !full && (
+        <ReviewDivider
+          key={user.id + ":" + narrow}
+          user={user.id}
+          narrow={narrow}
+        />
+      )}
       <div
         className="desk-side"
         ref={side}
@@ -1618,14 +1706,35 @@ export function Workspace({
                   <div key={i} className="mark-row">
                     <span>
                       Hal. {m.page} ·{" "}
-                      {m.quote ??
-                        tools[m.kind === "AI" ? "HIGHLIGHT" : m.kind][0]}
+                      {m.kind === "TEXT"
+                        ? m.text
+                        : m.kind === "AI"
+                          ? m.quote
+                          : tools[m.kind][0]}
                     </span>
+                    {m.kind === "TEXT" && (
+                      <button
+                        disabled={blocked}
+                        onClick={() => editText({ mark: m, index: i })}
+                      >
+                        Edit teks
+                      </button>
+                    )}
                     <button
                       disabled={blocked}
                       onClick={() =>
                         update(
-                          marks.map((v, k) => (i === k ? { ...v, color } : v)),
+                          marks.map((v, k) =>
+                            i === k
+                              ? {
+                                  ...v,
+                                  color:
+                                    v.kind === "AI" || v.kind === "HIGHLIGHT"
+                                      ? markerColor
+                                      : penColor,
+                                }
+                              : v,
+                          ),
                         )
                       }
                     >

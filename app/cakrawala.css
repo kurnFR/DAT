@@ -1,0 +1,423 @@
+.theme-gallery [data-theme="Cakrawala"] {
+  --sample: #00746d;
+  --pane: #edf3fb;
+  --side: #30338e;
+  & .theme-mini i:nth-child(2) {
+    grid-column: span 3;
+    background: linear-gradient(110deg, #00776b, #007399);
+  }
+  & .theme-mini i:nth-child(3),
+  & .theme-mini i:nth-child(4) {
+    display: none;
+  }
+}
+:root[data-theme="Cakrawala"] {
+  --brand: #272c80;
+  --tone: #006aa0;
+  --muted: #f3f6fb;
+  --surface: #fff;
+  --line: #dce5f0;
+  --ink: #10213b;
+  --sub: #4c607d;
+  --tile: 1.12rem;
+  --mark: #00796f;
+  --sky-stripe: #f7fafe;
+  --sky-nav: #30338e;
+  --sky-deep: #222565;
+  --sky-active: #3552b1;
+  --sky-gradient: linear-gradient(107deg, #00766b, #006e8c);
+  &[data-dark="true"] {
+    --tone: #85d6ff;
+    --muted: #0d1429;
+    --surface: #17223c;
+    --line: #324261;
+    --ink: #f2f7ff;
+    --sub: #bacde7;
+    --sky-stripe: #1b2945;
+    --sky-nav: #1e255d;
+    --sky-deep: #171e4c;
+    --sky-active: #354ca5;
+    --sky-gradient: linear-gradient(107deg, #075954, #105774);
+  }
+  & body {
+    background-image: none;
+  }
+  & nav,
+  & .workspace-nav .tabs {
+    --ink: white;
+    --sub: #dae5ff;
+    --accent: white;
+    --track: #ffffff19;
+    --line: #ffffff26;
+    color: white;
+    background: var(--sky-nav);
+    border: 0;
+  }
+  & nav .brand span,
+  & .workspace-nav .avatar {
+    background: #ffffff1c;
+    color: #88ffdb;
+    box-shadow: inset 0 0 0 1px #ffffff29;
+  }
+  & .workspace-nav .tabs .selection {
+    background: var(--sky-active);
+  }
+  & .workspace-nav .tabs small {
+    background: #161b5b70;
+  }
+  & .workspace-nav .tabs button,
+  & .workspace-nav button.icon,
+  & nav .profile :is(svg, strong) {
+    color: white;
+  }
+  & nav :focus-visible {
+    outline: 2px solid #93ffde;
+    outline-offset: 1px;
+  }
+  & .workspace-nav .tabs button[aria-pressed="true"] svg {
+    color: #76ffd2;
+  }
+  & .sky-controls,
+  & .sky-divider {
+    display: none;
+  }
+  & main.wrap > .title {
+    margin: 1rem 0 1.12rem;
+    padding: 1.1rem 1.35rem;
+    background: var(--sky-gradient);
+    box-shadow: 0 6px 14px #003d5c19;
+    border-radius: 1.3rem;
+    color: white;
+    gap: 0.85rem;
+  }
+  & .sky-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1rem;
+    align-items: center;
+    min-width: 0;
+  }
+  & .sky-symbol {
+    grid-row: 1/3;
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 1rem;
+    background: #ffffff25;
+    border: 1px solid #ffffff42;
+  }
+  & .sky-heading h1 {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  & main.wrap > .title h1 {
+    color: white;
+    font-size: clamp(1.3rem, 2vw, 1.6rem);
+    letter-spacing: -0.025em;
+    margin: 0;
+    line-height: 1.2;
+  }
+  & main.wrap > .title :is(.eyebrow, p.hint) {
+    font-size: 0.84rem;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #efffff;
+    font-weight: 500;
+    margin: 0;
+  }
+  & .sky-heading .dot {
+    display: none;
+  }
+  & main.wrap > .title button {
+    color: white;
+    border: 1px solid #ffffff5c;
+    border-radius: 0.85rem;
+    background: #ffffff13;
+    box-shadow: none;
+  }
+  & main.wrap > .title button:hover {
+    background: #ffffff30;
+  }
+  & main.wrap > .title button.primary {
+    color: #122350;
+    background: #fff;
+    border-color: white;
+  }
+  & main.wrap > .title button.primary:hover {
+    background: #e5fffa;
+  }
+  & main.wrap > .title button:focus-visible {
+    outline: 2px solid white;
+  }
+  & .sky-list-title {
+    padding: 1.15rem 1.35rem 0.15rem;
+    gap: 0.6rem;
+  }
+  & .sky-list-title h2 {
+    font-size: 1.05rem;
+    letter-spacing: -0.015em;
+  }
+  & .sky-list-title span {
+    font-size: 0.8rem;
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+    color: var(--accent);
+    border-radius: 0.5rem;
+    padding: 0.2rem 0.55rem;
+    font-weight: 600;
+  }
+  & .messages .tools :is(input:not([type="checkbox"]), select, button) {
+    background: var(--surface);
+    border-radius: 0.7rem;
+    border: 1px solid var(--line);
+  }
+  & .messages .gridrow.head {
+    font-size: 0.75rem;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    background: var(--sky-stripe);
+  }
+  & .messages .record:nth-child(even of .record),
+  & .dashboard tbody tr:nth-child(even) {
+    background: var(--sky-stripe);
+  }
+  & .messages .record:is(:hover, :focus-visible),
+  & .dashboard tbody tr:hover {
+    background: var(--highlight);
+  }
+  & .messages .subject strong {
+    color: var(--accent);
+    font-weight: 650;
+  }
+  & .messages .paper {
+    border-radius: 0.65rem;
+  }
+  & .messages .pill {
+    border-radius: 0.52rem;
+  }
+  & .messages .record .go {
+    color: var(--accent);
+  }
+  & .stats .stat[aria-pressed="true"] {
+    background: var(--highlight);
+    border-color: var(--accent);
+    box-shadow: none;
+  }
+  & .stats .stat[aria-pressed="true"] b {
+    color: var(--accent);
+  }
+  & .local-tabs {
+    background: var(--sky-stripe);
+  }
+}
+.sky-finder input {
+  width: 100%;
+  margin: 0.5rem 0 1rem;
+}
+.sky-finder h3 {
+  margin: 1rem 0.75rem 0.3rem;
+}
+:root .sheet.sky-finder > button {
+  padding: 0.85rem;
+  border-radius: 0.75rem;
+  text-align: left;
+  gap: 0.75rem;
+  width: 100%;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sky-finder > button svg {
+  flex: none;
+  color: var(--accent);
+  width: 1.15rem;
+}
+.sky-finder > button svg:last-child {
+  margin-left: auto;
+}
+:root .sheet.sky-finder > button:is(:hover, :focus-visible) {
+  background: var(--highlight);
+}
+@media (min-width: 64rem) and (height > 35rem) {
+  :root[data-theme="Cakrawala"] {
+    & body {
+      --rail: min(var(--sky-width, 264px), 30vw);
+    }
+    & body:has(.sky-controls[data-compact="true"]) {
+      --rail: 5rem;
+    }
+    & .workspace-nav + main.wrap {
+      width: calc(100% - var(--rail) - 3rem);
+      margin-left: calc(var(--rail) + 1.5rem);
+    }
+    & .workspace-nav .wrap {
+      gap: 0.8rem;
+      padding: 0 0.9rem 1rem;
+      position: relative;
+    }
+    & .workspace-nav .brand {
+      background: var(--sky-deep);
+      padding: 1.2rem;
+      margin-inline: -0.9rem;
+      min-height: 5rem;
+    }
+    & .workspace-nav .brand span {
+      color: #79ffda;
+      background: linear-gradient(135deg, #205b92, #157878);
+    }
+    & .sky-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+    & .sky-controls button {
+      border-radius: 0.72rem;
+      min-height: 2.75rem;
+      color: #fff;
+      background: #ffffff12;
+      border: 1px solid #ffffff38;
+    }
+    & .sky-controls button:hover {
+      background: #ffffff26;
+    }
+    & .sky-collapse {
+      position: absolute;
+      top: 1.15rem;
+      right: 1rem;
+      width: 2.65rem;
+      justify-content: center;
+    }
+    & .sky-search {
+      gap: 0.65rem;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.91rem;
+      text-align: left;
+    }
+    & .sky-search kbd {
+      margin-left: auto;
+      font: 600 0.7rem system-ui;
+      background: #22286770;
+      border: 1px solid #ffffff4c;
+      padding: 0.12rem 0.36rem;
+      border-radius: 0.38rem;
+    }
+    & .sky-divider {
+      position: fixed;
+      inset: 0 auto 0 calc(var(--rail) - 0.45rem);
+      width: 0.65rem;
+      z-index: 2;
+      display: block;
+      touch-action: none;
+      cursor: col-resize;
+      user-select: none;
+    }
+    & .sky-divider:is(:hover, :active, :focus-visible) {
+      box-shadow: inset -3px 0 #77f3dc;
+    }
+    & .sidebar-label {
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      letter-spacing: 0.09em;
+      color: #c4d4ff;
+      margin-top: 0.95rem;
+    }
+    & .workspace-nav .tabs button {
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding-block: 0.8rem;
+    }
+    & .workspace-nav .tabs button[aria-pressed="true"]::after {
+      content: "";
+      margin-left: auto;
+      width: 0.45rem;
+      height: 0.45rem;
+      border-radius: 50%;
+      background: #60ffaf;
+    }
+    & .workspace-nav .profile button.icon:hover {
+      background: #ffffff15;
+    }
+    & .workspace-nav:has(.sky-controls[data-compact="true"]) {
+      & .sidebar-label,
+      & .profile div,
+      & .profile button.icon span,
+      & .sky-search :is(kbd, span),
+      & .tabs small,
+      & .tabs button[aria-pressed="true"]::after {
+        display: none;
+      }
+      & .sky-collapse {
+        position: static;
+        width: 100%;
+      }
+      & .brand,
+      & .tabs button,
+      & .sky-search,
+      & .profile button.icon {
+        font-size: 0;
+        gap: 0;
+        justify-content: center;
+        padding-inline: 0;
+      }
+      & .tabs svg,
+      & .profile button.icon svg {
+        width: 1.3rem;
+        height: 1.3rem;
+      }
+      & .profile {
+        display: flex;
+        flex-direction: column;
+      }
+    }
+  }
+}
+@media (max-width: 42rem) {
+  :root[data-theme="Cakrawala"] {
+    & main.wrap > .title {
+      border-radius: 1.05rem;
+      padding: 0.95rem;
+      margin-block: 1rem;
+    }
+    & .sky-heading {
+      column-gap: 0.72rem;
+    }
+    & .sky-symbol {
+      width: 2.7rem;
+      height: 2.7rem;
+      border-radius: 0.8rem;
+    }
+    & .sky-list-title {
+      padding: 0.9rem 0.85rem 0;
+    }
+    & .sky-list-title h2 {
+      font-size: 0.95rem;
+    }
+  }
+}
+:root[data-theme="Cakrawala"] .workspace-nav + main.wrap > .title {
+  container: sky-heading / inline-size;
+}
+@container sky-heading (max-width: 68rem) {
+  :root[data-theme="Cakrawala"] main.wrap > .title .guide-actions button {
+    padding-inline: 0.75rem;
+    font-size: 0.82rem;
+    gap: 0.45rem;
+  }
+}
+@container sky-heading (min-width: 34rem) and (max-width: 61rem) {
+  :root[data-theme="Cakrawala"]
+    main.wrap
+    > .title
+    .guide-actions
+    .secondary:has(svg) {
+    font-size: 0;
+    gap: 0;
+    width: 2.75rem;
+    justify-content: center;
+  }
+}
+@container sky-heading (max-width: 34rem) {
+  :root[data-theme="Cakrawala"] main.wrap > .title .guide-actions button {
+    padding-inline: 0.55rem;
+    font-size: 0.76rem;
+  }
+}

@@ -32,14 +32,19 @@ Setiap cakupan menyimpan sepuluh nilai tampilan. Sistem memakai konfigurasi pert
 
 | Pengaturan | Cara memeriksa hasil |
 |---|---|
-| Ruang kerja fleksibel | Di layar lebar, pilih **Seimbang** dan geser pengatur **Lebar original**, atau pilih **Fokus AI**, **Original** atau **Revisi aktif**. Pada layar sempit, gunakan tombol versi dan **AI Review**. Pilihan lebar dan tata letak disimpan per akun dan kelas layar di browser. Original hanya untuk dibaca. |
+| Lebar AI Review | Seret pegangan vertikal di tepi kiri panel ke kiri untuk memperlebar atau ke kanan untuk mempersempit. Klik dua kali untuk memulihkan lebar awal. Lebar diingat per akun di browser ini, terpisah untuk layar lebar dan sempit. Pada layar yang terlalu kecil, panel memakai lebar yang tersedia. |
+| Dokumen pembanding | Tombol versi hanya muncul bila ada versi pembanding. **Original** membuka versi lama untuk dibaca. Pilih **Kembali ke revisi** untuk melanjutkan pemeriksaan. Di layar lebar, **Seimbang** membuka kedua versi. Sesuaikan **Lebar original** atau pilih **Tutup perbandingan** untuk kembali ke satu buku. |
 | Ringkasan AI | Buka **Sorotan**. Klik kutipan biaya, jadwal, legal, promo, KPI atau lampiran untuk menuju halaman sumber. OCR menunjukkan keterbacaan teks. Cocokkan dengan PDF. Temuan SOP mengikuti aturan yang berlaku di standalone. |
 | Navigasi perubahan | Pilih **Lihat perbandingan revisi**, lalu panah kiri atau kanan. Saat fokus di area perbandingan, gunakan Alt + ↑ atau Alt + ↓. Pasangan kutipan yang diketahui akan disorot di kedua versi bila kedua panel tersedia. |
 | Filter perubahan | Pilih jenis atau centang **Hanya angka dan klausul**. Filter memerlukan navigasi atau tabel. |
 | Tabel sebelum dan sesudah | Pilih baris untuk membuka bukti. Nominal rupiah tunggal yang jelas dihitung secara deterministik. Nilai ambigu ditandai tidak pasti. Jika nilai awal nol, persentase tidak ditampilkan. Centang **Diperiksa di sesi ini** hanya untuk membantu Sekretaris selama buku terbuka. |
 | Pertanyaan cepat | Pilih **AI Chat**, pilih contoh seperti **Apa perubahan revisi?**, lalu **Tanya asisten**. Riwayat tampilan dibatasi 10 tanya jawab saat buku terbuka dan direset ketika data pemeriksaan dimuat ulang. |
 
-![Dua versi buku latihan dan tabel perubahan dengan sorotan total biaya](screenshots/v2-perbandingan.png)
+![Dua versi buku latihan dan tabel perubahan dengan sorotan total biaya](screenshots/v2-perbandingan-panel.png)
+
+![Pegangan vertikal saat Direktur memperlebar AI Review](screenshots/v2-lebar-ai.png)
+
+**Pengaturan melalui keyboard** · Tekan Tab sampai pegangan **Lebar AI Review** mendapat fokus. Panah kiri memperlebar panel dan panah kanan mempersempitnya. Tahan Shift untuk langkah lebih besar. Home memilih lebar minimum, End memilih lebar maksimum, dan Enter memulihkan ukuran awal.
 
 ## Batas uji dan rincian teknis
 

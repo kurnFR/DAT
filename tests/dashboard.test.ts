@@ -257,6 +257,7 @@ test("05D saved presentation, per-department locks, explicit reporting deny and 
     "Indigo",
     "Marina",
     "Orchid",
+    "Cakrawala",
     "Midnight",
     "Ocean",
     "Emerald",

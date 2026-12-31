@@ -1,7 +1,9 @@
 "use client";
+import { Cakrawala } from "../components/cakrawala";
 import { QueueBar, QueueInfo, useClock } from "../components/queue";
 import { defaults, sortInbox, type Filters } from "../lib/queue";
 import { Selection } from "../components/ui/selection";
+import { ThemeCenter } from "../components/theme-center";
 import { Admin } from "../components/admin";
 import { LocalLogin } from "../components/local-login";
 import { Dashboard } from "../components/dashboard";
@@ -229,12 +231,19 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [personalize, settings] = useState(false),
     [revision, refresh] = useState(0);
+  const [savedTheme, setSavedTheme] = useState("");
+  useEffect(() => {
+    if (!savedTheme) return;
+    const id = window.setTimeout(() => setSavedTheme(""), 4000);
+    return () => window.clearTimeout(id);
+  }, [savedTheme]);
   const [preview, setPreview] = useState<State["preferences"]["settings"]>();
   useAppearance(data ? (preview ?? data.preferences.settings) : undefined);
   const updatePreferences = (preferences: State["preferences"]) =>
     setData((last) => (last ? { ...last, preferences } : last));
   const reset = () => {
     setShowV2(false);
+    setSavedTheme("");
     settings(false);
     setDraft(undefined);
     setItem(undefined);
@@ -348,6 +357,45 @@ export default function Home() {
       setSigningOut(false);
     }
   };
+  if (picker && user.role === "DEMO_ADMIN") {
+    return (
+      <>
+        <nav>
+          <div className="wrap row justify-between">
+            <Logo />
+            <button
+              className="secondary"
+              disabled={signingOut}
+              onClick={logout}
+            >
+              <UsersRound />
+              Ganti peran
+            </button>
+          </div>
+        </nav>
+        <main className="wrap local-admin">
+          <div className="title">
+            <div className="eyebrow">Simulasi · Pengaturan tampilan</div>
+            <h1>Administrator demo</h1>
+            <p className="hint">
+              Pengaturan ini berlaku untuk akun demo saja. Pilih{" "}
+              <strong>Kunci tema dan aksen</strong> untuk mencoba tema pada akun
+              yang sudah punya pilihan pribadi. Setelah menyimpan, klik{" "}
+              <strong>Ganti peran</strong> dan pilih Sekretaris atau Direktur.
+            </p>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <section className="panel">
+            <ThemeCenter
+              departments={data.departments ?? []}
+              preview={setPreview}
+              save={updatePreferences}
+            />
+          </section>
+        </main>
+      </>
+    );
+  }
   if (user.role === "ADMIN")
     return (
       <>
@@ -363,6 +411,9 @@ export default function Home() {
         />
       </>
     );
+  const sky = (preview ?? data.preferences.settings).theme === "Cakrawala";
+  const canConfigure =
+    !localMode && ["DIRECTOR", "SECRETARY"].includes(user.role);
   const observer = ["LEAD", "AUDITOR"].includes(user.role);
   const dashboard = (observer || tab === "dashboard") && data.reporting;
   const edit = people.length > 0;
@@ -424,12 +475,30 @@ export default function Home() {
       <nav className="workspace-nav" aria-label="Navigasi DAT">
         <div className="wrap row justify-between">
           <Logo />
+          {sky && (
+            <Cakrawala
+              key={user.id}
+              user={user.id}
+              dashboard={data.reporting}
+              inbox={!observer}
+              drafts={edit}
+              items={items}
+              navigate={setTab}
+              open={open}
+              appearance={() => {
+                setSavedTheme("");
+                settings(true);
+              }}
+              settings={canConfigure ? () => setShowV2(true) : undefined}
+            />
+          )}
           <div className="sidebar-label">Ruang kerja</div>
           <div className="tabs row" role="group" aria-label="Ruang kerja">
             <Selection value={dashboard ? "dashboard" : tab} />
             {data.reporting && (
               <button
                 data-guide="dashboard"
+                title={sky ? "Dashboard" : undefined}
                 aria-pressed={dashboard}
                 onClick={() => setTab("dashboard")}
               >
@@ -440,6 +509,7 @@ export default function Home() {
             {!observer && (
               <button
                 data-guide="inbox"
+                title={sky ? "Kotak masuk" : undefined}
                 aria-pressed={tab === "inbox"}
                 onClick={() => setTab("inbox")}
               >
@@ -450,6 +520,7 @@ export default function Home() {
             {edit && (
               <button
                 data-guide="drafts"
+                title={sky ? "Draf saya" : undefined}
                 aria-pressed={tab === "draft"}
                 onClick={() => setTab("draft")}
               >
@@ -462,10 +533,14 @@ export default function Home() {
             <button
               className="icon"
               aria-label="Tampilan"
-              onClick={() => settings(true)}
+              title={"Tema aktif · " + data.preferences.settings.theme}
+              onClick={() => {
+                setSavedTheme("");
+                settings(true);
+              }}
             >
               <Palette />
-              <span>Tampilan</span>
+              <span>Tampilan · {data.preferences.settings.theme}</span>
             </button>
             <span className="avatar">
               {user.name
@@ -494,7 +569,18 @@ export default function Home() {
       </nav>
       <main className="wrap">
         <div className="title row justify-between">
-          <div>
+          <div className={sky ? "sky-heading" : undefined}>
+            {sky && (
+              <span className="sky-symbol">
+                {dashboard ? (
+                  <ChartColumn />
+                ) : tab === "draft" ? (
+                  <FolderOpen />
+                ) : (
+                  <Inbox />
+                )}
+              </span>
+            )}
             <div className="eyebrow row">
               <span className="dot" />
               {localMode ? "Uji lokal" : "Simulasi"} · {user.department}
@@ -513,6 +599,7 @@ export default function Home() {
             {picker && (
               <button
                 className="secondary"
+                title={sky ? "Ganti peran" : undefined}
                 disabled={signingOut}
                 onClick={logout}
               >
@@ -520,7 +607,7 @@ export default function Home() {
                 Ganti peran
               </button>
             )}
-            {!localMode && ["DIRECTOR", "SECRETARY"].includes(user.role) && (
+            {canConfigure && (
               <>
                 <button
                   data-guide="v2"
@@ -634,6 +721,12 @@ export default function Home() {
               </p>
             )}
             <section className="panel messages">
+              {sky && (
+                <div className="sky-list-title row justify-between">
+                  <h2>Daftar proposal</h2>
+                  <span>{visible.length} proposal</span>
+                </div>
+              )}
               <div className="tools row">
                 <div className="search">
                   <Search />
@@ -797,6 +890,12 @@ export default function Home() {
             : "Data sintetis · G5 · Semua pengiriman disimulasikan secara lokal."}
         </p>
       </main>
+      {savedTheme && (
+        <div className="theme-saved" role="status">
+          <CheckCircle2 />
+          Tampilan tersimpan · {savedTheme}
+        </div>
+      )}
       {personalize && (
         <AppearancePanel
           preview={setPreview}
@@ -804,6 +903,7 @@ export default function Home() {
           save={(preferences) => {
             settings(false);
             updatePreferences(preferences);
+            setSavedTheme(preferences.settings.theme);
           }}
           close={() => settings(false)}
         />

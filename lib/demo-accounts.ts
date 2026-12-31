@@ -26,3 +26,12 @@ export function matchesDemoAccount(user: {
     (a) => a.id === user.id && a.dept === user.dept && a.role === user.role,
   );
 }
+
+// A separate simulator, never a business identity or a standalone ADMIN.
+export const themeSimulator = {
+  id: "DEMO-ADMIN",
+  name: "Administrator demo",
+  role: "DEMO_ADMIN",
+  dept: "*",
+  department: "Semua departemen",
+} as const;

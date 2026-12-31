@@ -8,6 +8,7 @@ import { Sheet } from "./ui/dialog";
 import { themes, type Theme } from "../lib/themes";
 
 const captions: Record<Theme, string> = {
+  Cakrawala: "Menu biru lipat dan kepala halaman toska",
   Indigo: "Kartu terpisah dan tabel bergaris",
   Marina: "Navigasi biru laut dan aksen toska",
   Orchid: "Menu atas dan kartu bergradasi",
@@ -109,10 +110,15 @@ export function AppearancePanel({
   }, [value, preview]);
   const frozen = (key: keyof Appearance) => Object.hasOwn(initial.locks, key);
   return (
-    <Sheet title="Tampilan" subtitle="Preferensi akun" close={close}>
+    <Sheet
+      title="Tampilan"
+      subtitle={"Tema aktif · " + initial.settings.theme}
+      close={close}
+    >
       <p className="hint">
-        Pratinjau langsung. Tutup tanpa menyimpan untuk kembali ke tampilan
-        sebelumnya.
+        {frozen("theme")
+          ? "Tema dikunci Administrator. Anda tetap bisa mengatur kecerahan."
+          : "Perubahan hanya berlaku untuk akun ini. Tutup tanpa menyimpan untuk membatalkan."}
       </p>
       <form
         className="stack"
@@ -138,7 +144,9 @@ export function AppearancePanel({
         }}
       >
         <fieldset disabled={frozen("theme")}>
-          <legend>Tema {frozen("theme") && " · Dikunci"}</legend>
+          <legend aria-live="polite">
+            {frozen("theme") ? "Dikunci" : "Pratinjau"} · {value.theme}
+          </legend>
           <Gallery
             value={value.theme}
             choose={(theme) => {
@@ -190,7 +198,7 @@ export function AppearancePanel({
         })}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
-          Simpan tampilan
+          {busy ? "Menyimpan…" : "Simpan tampilan"}
         </button>
       </form>
     </Sheet>

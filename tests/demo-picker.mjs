@@ -30,6 +30,36 @@ try {
       ),
       true,
     );
+    await page
+      .getByRole("button", { name: "Administrator demo", exact: true })
+      .click();
+    await page.getByRole("heading", { name: "Tema aplikasi" }).waitFor();
+    const sim = await (await page.request.get(origin + "/api/inbox")).json();
+    assert.equal(sim.user.role, "DEMO_ADMIN");
+    assert.equal(sim.items, undefined);
+    assert.equal(
+      (await page.request.get(origin + "/api/theme-settings")).status(),
+      200,
+    );
+    for (const path of [
+      "admin",
+      "admin/proposals",
+      "dashboard",
+      "review-settings",
+      "preferences",
+    ])
+      assert.equal(
+        (await page.request.get(origin + "/api/" + path)).status(),
+        403,
+      );
+    await page.reload();
+    await page.getByRole("button", { name: "Marina", exact: true }).waitFor();
+    await change.click();
+    await choose.waitFor();
+    assert.equal(
+      (await page.request.get(origin + "/api/theme-settings")).status(),
+      401,
+    );
     for (const { dept, role, id } of origin === base
       ? demoAccounts
       : demoAccounts.slice(0, 1)) {
@@ -45,6 +75,10 @@ try {
       assert.equal(data.user.dept, dept);
       assert.equal(data.user.role, role);
       if (id === "SECRETARY-A") {
+        assert.equal(
+          (await page.request.get(origin + "/api/theme-settings")).status(),
+          403,
+        );
         assert.ok(data.items.length >= 12);
         await page.reload();
         await change.waitFor();
@@ -69,6 +103,7 @@ try {
   assert.deepEqual(errors, []);
   for (const [origin, id, status] of [
     [base, "ADMIN", 403],
+    ["http://127.0.0.1:3210", "DEMO-ADMIN", 404],
     [base, "DEMO", 403],
     [base, "CUSTOM", 403],
     ["http://127.0.0.1:3210", "SECRETARY-A", 404],

@@ -240,9 +240,6 @@
   accent-color: var(--accent);
   padding: 0;
 }
-.director-sheet .director-desk[data-focus="ai"] {
-  --panel-width: clamp(375px, 41vw, 690px);
-}
 .v2-summary details {
   border-radius: 0.85rem;
   border: 1px solid var(--line);

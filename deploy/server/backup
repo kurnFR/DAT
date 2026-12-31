@@ -33,7 +33,7 @@ cleanup() {
 }
 trap cleanup EXIT
 db pg_dump -U dat_owner -Fc --no-owner --no-acl \
-  --exclude-table-data=public.sessions --exclude-table-data=public.identity_codes \
+  --exclude-table-data=public.sessions --exclude-table-data=public.demo_theme_sessions --exclude-table-data=public.identity_codes \
   --exclude-table-data=public.login_challenges "$database" |
   "${cipher[@]}" --cipher-algo AES256 --symmetric --output - >"$tmp"
 start=$SECONDS

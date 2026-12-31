@@ -1,4 +1,5 @@
 export const themes = [
+  "Cakrawala",
   "Indigo",
   "Marina",
   "Orchid",

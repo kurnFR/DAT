@@ -1,3 +1,4 @@
+import { demoPickerEnabled } from "../../lib/demo-mode.ts";
 import { readFileSync } from "node:fs";
 import { closePool, tx } from "../../lib/db.ts";
 import { auditWorkflow } from "../../lib/workflow-audit.ts";
@@ -36,8 +37,17 @@ try {
     const migrations = await validateSchema(db);
     if (prepare) {
       await db.query(readFileSync("deploy/server/grants.sql", "utf8"));
+      await db.query(readFileSync("deploy/server/demo-themes.sql", "utf8"));
       await validateAccounts(db);
       await seedCases(db);
+    }
+    if (demoPickerEnabled()) {
+      await db.query(
+        "SELECT digest,expires_at FROM demo_theme_sessions LIMIT 0",
+      );
+      await db.query(
+        "SELECT id,administrator,action,target,occurred_at FROM demo_theme_changes LIMIT 0",
+      );
     }
     const audit = await auditWorkflow(db);
     const matrix = await progress(db);

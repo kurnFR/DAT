@@ -65,6 +65,7 @@ export type Draft = {
   files: Doc[];
 };
 export type State = {
+  departments?: { id: string; name: string }[];
   worklist?: import("./queue").Worklist;
   consent: boolean;
   preferences: import("./appearance").Preferences;

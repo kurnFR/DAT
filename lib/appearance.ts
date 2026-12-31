@@ -1,3 +1,5 @@
+import { demoPickerEnabled } from "./demo-mode.ts";
+import { themeSimulator } from "./demo-accounts.ts";
 import { z } from "zod";
 import {
   themes,
@@ -32,16 +34,17 @@ const defaults: Appearance = {
   sidebar: "open",
   motion: "system",
 };
+const themeTable = standalone ? "account_changes" : "demo_theme_changes";
 const policyQuery = `SELECT id::text AS version, substring(action from 7) AS scope,
  administrator AS actor,occurred_at AS at,(target::jsonb)->>'behavior' AS behavior,
  (target::jsonb)->>'theme' AS theme,(target::jsonb)->>'reason' AS reason
- FROM account_changes WHERE action LIKE 'THEME:%'`;
+ FROM ${themeTable} WHERE action LIKE 'THEME:%'`;
 async function currentThemes(db: DB, scopes?: string[]) {
   return (
     await db.query<ThemeRule>(
       policyQuery +
         ` AND id IN (
-    SELECT max(id) FROM account_changes WHERE action LIKE 'THEME:%'
+    SELECT max(id) FROM ${themeTable} WHERE action LIKE 'THEME:%'
     AND ($1::text[] IS NULL OR action=ANY($1)) GROUP BY action)`,
       [scopes?.map((s) => "THEME:" + s) ?? null],
     )
@@ -56,15 +59,19 @@ const change = z.strictObject({
 });
 export async function themeSettings(
   db: DB,
-  user: Actor,
+  user: Actor | typeof themeSimulator,
   input?: unknown,
 ): Promise<ThemeConfig & { preferences: Preferences }> {
-  check(standalone && user.role === "ADMIN");
+  check(
+    standalone
+      ? user.role === "ADMIN"
+      : demoPickerEnabled() && user === themeSimulator,
+  );
   if (input !== undefined) {
     const { scope, version, ...policy } = change.parse(input);
     check(
       scope === "*" ||
-        (scope !== "DAT" &&
+        ((standalone ? scope !== "DAT" : ["A", "B"].includes(scope)) &&
           (await db.query("SELECT id FROM departments WHERE id=$1", [scope]))
             .rowCount),
       400,
@@ -78,16 +85,41 @@ export async function themeSettings(
       "Tema telah berubah. Muat ulang sebelum menyimpan.",
     );
     await db.query(
-      "INSERT INTO account_changes(administrator,action,target) VALUES($1,$2,$3)",
+      `INSERT INTO ${themeTable}(administrator,action,target) VALUES($1,$2,$3)`,
       [user.id, "THEME:" + scope, JSON.stringify(policy)],
     );
   }
+  const current = await currentThemes(db);
   return {
-    current: await currentThemes(db),
+    current,
     history: (
       await db.query<ThemeRule>(policyQuery + " ORDER BY id DESC LIMIT 30")
     ).rows,
-    preferences: await preferences(db, user),
+    preferences:
+      user.role === "DEMO_ADMIN"
+        ? simulatorPreferences(current)
+        : await preferences(db, user),
+  };
+}
+function simulatorPreferences(current: ThemeRule[]): Preferences {
+  return {
+    settings: {
+      ...defaults,
+      theme: resolveTheme(current, "*")?.theme ?? defaults.theme,
+    },
+    locks: {},
+  };
+}
+export async function simulatorInbox(db: DB) {
+  check(demoPickerEnabled());
+  return {
+    user: themeSimulator,
+    preferences: simulatorPreferences(await currentThemes(db, ["*"])),
+    departments: (
+      await db.query(
+        "SELECT id,name FROM departments WHERE id IN ('A','B') ORDER BY id",
+      )
+    ).rows,
   };
 }
 export async function preferences(
@@ -95,9 +127,10 @@ export async function preferences(
   user: Actor,
   input?: unknown,
 ): Promise<Preferences> {
-  if (standalone && input !== undefined)
+  const policies = standalone || demoPickerEnabled();
+  if (policies && input !== undefined)
     await db.query("SELECT pg_advisory_xact_lock_shared(321018)");
-  const policy = standalone
+  const policy = policies
     ? resolveTheme(await currentThemes(db, ["*", user.dept]), user.dept)
     : undefined;
   if (input !== undefined)

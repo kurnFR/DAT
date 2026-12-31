@@ -1,3 +1,4 @@
+import { parseHex, textDefaults } from "../lib/annotations.ts";
 import { disabled, enabled } from "../lib/v2.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -199,6 +200,79 @@ test("03A access, scoped OCR questions, anchored edits and immutable correction 
       JSON.stringify(comparison.added),
     );
   assert.equal((await command(c, sec, "OPEN")).status, 409);
+});
+
+test("RGB ink, two-corner shapes and plain formatted text survive forwarding without altering the book or deciding", async () => {
+  assert.equal(parseHex(" 2fa "), "#22FFAA");
+  assert.equal(parseHex("#dEeD55"), "#DEED55");
+  assert.equal(parseHex("#AAFF00FF"), null);
+  const c = await create(3);
+  const shape = {
+    page: 1,
+    kind: "RECT",
+    color: "#12aBe9",
+    points: [
+      [0.5, 0.35],
+      [0.1, 0.2],
+    ],
+  };
+  const note = {
+    ...textDefaults,
+    page: 1,
+    kind: "TEXT",
+    color: "#001122",
+    points: [[0.8, 0.95]],
+    text: "Biaya\nPeriksa lagi",
+    list: "bullet",
+    background: "#F2AC37",
+    bold: true,
+  };
+  const marks = [
+    shape,
+    { ...shape, kind: "ELLIPSE" },
+    note,
+    { ...shape, kind: "PEN", color: "red" },
+  ];
+  const save = (marks: object[], version = 0) =>
+    command(c, sec, "SAVE", { version, marks, note: "" });
+  for (const bad of [
+    { ...shape, color: "url(test)" },
+    { ...shape, color: "#FFgg33" },
+    {
+      ...shape,
+      points: [
+        [0.2, 0.1],
+        [0.2, 0.4],
+      ],
+    },
+    { ...shape, points: [] },
+    {
+      ...shape,
+      points: [
+        [0.1, 0.1],
+        [2, 0.1],
+      ],
+    },
+    { ...note, background: "none" },
+    { ...note, text: " " },
+    { ...note, align: "top" },
+    { ...note, text: "x".repeat(241) },
+    { ...note, text: "x\n".repeat(9) },
+    { ...note, html: "<b>Biaya</b>" },
+  ]) {
+    assert.equal((await save([bad])).status, 400);
+  }
+  assert.equal((await save(marks)).status, 200);
+  assert.deepEqual(
+    (await command(c, sec, "OPEN")).value.layers[0].marks,
+    marks,
+  );
+  await forward(c, false, 1);
+  assert.equal((await save([], 1)).status, 409);
+  const view = (await command(c, director, "OPEN")).value;
+  assert.deepEqual(view.layers[0].marks, marks);
+  assert.equal(digest((await open(c, director)).value), c.bookHash);
+  assert.equal(await count("director_decisions", c), 0);
 });
 
 test("03A Secretary and Director see automatic highlights without a draft or decision", async () => {

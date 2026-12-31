@@ -6,7 +6,8 @@ import { toolsCenter } from "./tool-policy.ts";
 import { settingsCenter } from "./v2-settings.ts";
 import { demoPickerEnabled } from "./demo-mode.ts";
 import { allowed, principal, report, live } from "./reporting.ts";
-import { preferences, themeSettings } from "./appearance.ts";
+import { themeSimulator } from "./demo-accounts.ts";
+import { preferences, themeSettings, simulatorInbox } from "./appearance.ts";
 import { releaseCommand, resultFile, optedIn } from "./release.ts";
 import { review } from "./review.ts";
 import { stamp, validateArtifact } from "./evidence.ts";
@@ -145,7 +146,7 @@ export async function handle(req: Request) {
         standalone
           ? /(?:^|;\s*)dat_local_session=([a-f0-9]{64})(?:;|$)/
           : demo
-            ? /(?:^|;\s*)dat_session=((?:demo\.)?[a-f0-9]{64})(?:;|$)/
+            ? /(?:^|;\s*)dat_session=((?:(?:demo|themes)\.)?[a-f0-9]{64})(?:;|$)/
             : /(?:^|;\s*)dat_session=([a-f0-9]{64})(?:;|$)/,
       )?.[1];
     if (path === "/api/demo/start") {
@@ -304,12 +305,37 @@ export async function handle(req: Request) {
     }
     check(token, 401, "Silakan masuk kembali");
     const sid = sessionKey(token);
-    if (!post && path === "/api/dashboard/stream") return await live(req, sid);
     if (post && path === "/api/logout") {
       // Delete directly instead of upgrading two concurrent shared session locks.
       await tx((db) => closeSession(db, sid, "LOGOUT"));
       return json({ ok: true }, 200, cookie(""));
     }
+    if (demo && sid.startsWith("themes:")) {
+      check(
+        (path === "/api/inbox" && !post) || path === "/api/theme-settings",
+        403,
+        "Administrator demo hanya dapat mengatur tema.",
+      );
+      const input = post ? await body(req) : undefined;
+      return await tx(async (db) => {
+        check(
+          (
+            await db.query(
+              "SELECT digest FROM demo_theme_sessions WHERE digest=$1 AND expires_at>clock_timestamp() FOR SHARE",
+              [sid],
+            )
+          ).rowCount,
+          401,
+          "Sesi berakhir",
+        );
+        return json(
+          path === "/api/inbox"
+            ? await simulatorInbox(db)
+            : await themeSettings(db, themeSimulator, input),
+        );
+      });
+    }
+    if (!post && path === "/api/dashboard/stream") return await live(req, sid);
     // Bound the upload before opening the write transaction.
     const isDraft = post && path === "/api/drafts";
     if (isDraft)

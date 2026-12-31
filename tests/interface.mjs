@@ -98,13 +98,22 @@ try {
     await page.getByText("Aktivasi akun", { exact: true }).click();
     await page.getByLabel("Kode aktivasi").waitFor();
   }
+  const darkPalettes = new Set();
   for (const [theme, mode, motion, systemMotion] of [
     ["Corporate", "light", "system", "reduce"],
+    ["Corporate", "dark", "system", "reduce"],
+    ["Emerald", "dark", "system", "reduce"],
+    ["Midnight", "dark", "system", "reduce"],
+    ["Minimal", "dark", "system", "reduce"],
+    ["Indigo", "dark", "system", "reduce"],
+    ["Marina", "dark", "system", "reduce"],
     ["Ocean", "dark", "reduced", "no-preference"],
     ["Violet", "dark", "system", "reduce"],
     ["Indigo", "light", "system", "reduce"],
     ["Marina", "light", "reduced", "no-preference"],
     ["Orchid", "dark", "system", "reduce"],
+    ["Cakrawala", "light", "system", "reduce"],
+    ["Cakrawala", "dark", "system", "reduce"],
   ]) {
     settings = {
       theme,
@@ -124,6 +133,16 @@ try {
     });
     await page.reload();
     await page.waitForSelector("html[data-theme=" + theme + "]");
+    if (mode === "dark") {
+      const background = await page.evaluate(
+        () => getComputedStyle(document.body).backgroundColor,
+      );
+      assert.ok(
+        !darkPalettes.has(background),
+        theme + " has an indistinguishable dark background",
+      );
+      darkPalettes.add(background);
+    }
     for (const width of [320, 360, 390, 768, 1024, 1366, 360]) {
       await dimensions(width, 810);
       if (width === 1366) {
@@ -133,6 +152,25 @@ try {
             .evaluate((el) => getComputedStyle(el).backdropFilter),
           "none",
         );
+        if (theme === "Cakrawala") {
+          const rail = page.locator(".workspace-nav");
+          const width = () => rail.evaluate((e) => e.offsetWidth);
+          const initial = await width();
+          await page.getByRole("button", { name: "Ciutkan navigasi" }).click();
+          assert.ok((await width()) < initial);
+          await page.getByRole("button", { name: "Perluas navigasi" }).click();
+          const grip = page.getByRole("separator", { name: "Lebar navigasi" });
+          await grip.press("ArrowRight");
+          assert.equal(await width(), initial + 16);
+          await grip.press("Enter");
+          assert.equal(await width(), initial);
+          await page.keyboard.press("Control+k");
+          const search = page.getByLabel("Kata pencarian");
+          await search.fill("draf");
+          await search.press("Enter");
+          await page.getByText("Belum ada draf tersimpan.").waitFor();
+          await page.locator("[data-guide=inbox]").click();
+        }
         if (theme === "Marina")
           assert.equal(
             await page
@@ -157,7 +195,7 @@ try {
     await trigger.focus();
     await page.keyboard.press("Enter");
     await page.waitForSelector(".sheet");
-    assert.equal(await page.locator(".theme-gallery button").count(), 9);
+    assert.equal(await page.locator(".theme-gallery button").count(), 10);
     if (mode === "dark")
       assert.notEqual(
         await page
@@ -184,6 +222,7 @@ try {
       "reduced motion, solid surfaces, focus return and responsive layout passed",
     );
   }
+  assert.equal(darkPalettes.size, 10);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

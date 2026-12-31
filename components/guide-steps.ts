@@ -114,7 +114,7 @@ export function guideSteps(route: Route, local: boolean): Step[] {
     "review",
     "book",
     "Periksa buku dan lampiran",
-    "Klik Buka buku PDF. Periksa urutan lampiran. Gunakan layar penuh, zoom dan stabilo untuk menandai halaman. Jika pratinjau tidak tersedia, klik Unduh buku PDF dan baca berkasnya.",
+    "Klik Buka buku PDF. Periksa urutan lampiran. Klik palet untuk memilih warna atau mengisi kode HEX. Pilih Kotak atau Lingkaran lalu tarik di halaman. Jika pratinjau tidak tersedia, klik Unduh buku PDF dan baca berkasnya.",
   );
   add(
     secretary,
@@ -138,7 +138,7 @@ export function guideSteps(route: Route, local: boolean): Step[] {
     "desk",
     "notes",
     "Tambahkan catatan tinjauan",
-    "Klik Telusuri untuk berpindah antar sorotan otomatis. Cocokkan dengan buku asli, tambahkan Stabilo dan Catatan tinjauan bila perlu, lalu klik Simpan draf. Jika AI tidak tersedia, periksa secara manual.",
+    "Klik Telusuri untuk berpindah antar sorotan otomatis. Untuk menulis di halaman, pilih Teks, ketuk posisi catatan, atur format lalu klik Terapkan teks. Jika AI tidak tersedia, periksa secara manual.",
   );
   add(
     secretary,
@@ -166,7 +166,7 @@ export function guideSteps(route: Route, local: boolean): Step[] {
     "inbox",
     "record",
     "Tinjau sebagai Direktur",
-    "Klik judul proposal berstatus Ditinjau Direktur. Buku langsung terbuka. Gulir untuk membaca semua halaman. Di AI Review, pilih sorotan untuk melihat sumbernya, buka AI Chat untuk bertanya, atau Detail untuk membaca catatan Sekretaris.",
+    "Klik judul proposal berstatus Ditinjau Direktur. Buku langsung terbuka. Gulir untuk membaca semua halaman. Ikon mata menyembunyikan anotasi sementara. Di AI Review, pilih sorotan untuk melihat sumbernya, buka AI Chat untuk bertanya, atau Detail untuk membaca catatan Sekretaris.",
   );
   add(
     director,

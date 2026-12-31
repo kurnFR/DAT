@@ -74,6 +74,7 @@ export function GuideButton({
       }}
     >
       <Dialog.Trigger
+        title={!preview && !inline ? "Panduan" : undefined}
         className={inline ? "guide-inline" : "secondary guide-button"}
       >
         {preview ? (

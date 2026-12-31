@@ -6,10 +6,17 @@
 
 Open [DAT](http://127.0.0.1:3200) or [localhost](http://localhost:3200) **in a browser on this server**. Use the same address throughout a session. On **Pilih peran demo**, choose **Komersial A → Sekretaris** to view the twelve initial training cases. **Ganti peran** ends the session and returns to the picker. Select **Operasional B** to try another department. **Panduan interaktif** on the picker runs a browser-only preview.
 
-Anyone who can reach this local demo can use any of its 18 synthetic accounts without a password or MFA. Changes to training cases are shared. Keep the demo on loopback and do not forward or proxy it. The picker requires `DAT_DEMO_PICKER=1` on the synthetic server pilot. Standalone keeps its own login. To restore credential-based demo access, set `DAT_DEMO_PICKER` to `"0"` under `web` in `deploy/server/compose.yaml` and recreate that service.
+Anyone who can reach this local demo can use any of its 18 synthetic accounts without a password or MFA. The separate [Administrator demo](THEMES.md) simulator can change shared theme policies only. Changes to training cases are shared. Keep the demo on loopback and do not forward or proxy it. The picker requires `DAT_DEMO_PICKER=1` on the synthetic server pilot. Standalone keeps its own login. To restore credential-based demo access, set `DAT_DEMO_PICKER` to `"0"` under `web` in `deploy/server/compose.yaml` and recreate that service.
 
 ```bash
 docker compose -p dat-server -f deploy/server/compose.yaml up -d --no-deps --no-build --force-recreate --wait web
+```
+
+New installations provision the two demo theme tables during setup. For an existing pilot that predates the theme simulator, run the additive script once as the pilot owner before publishing this version. It checks the database and cluster first. Backups omit simulator sessions.
+
+```bash
+deploy/server/dat backup
+docker compose -p dat-server -f deploy/server/compose.yaml exec -T db psql -X -1 -v ON_ERROR_STOP=1 -U dat_owner -d dat_pilot < deploy/server/demo-themes.sql
 ```
 
 With the picker disabled, use the corresponding private account password from `~/.config/dat-server/accounts.env`. For roles requiring training MFA, the operator can issue a ten-minute single-use code with a command such as `deploy/server/dat mfa DIRECTOR-A`. Keep credentials and terminal output private.

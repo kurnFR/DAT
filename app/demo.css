@@ -372,3 +372,48 @@
     color: var(--ink);
   }
 }
+.demo-entry-actions {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.demo-theme-admin {
+  text-align: left;
+  gap: 0.8rem;
+  color: #fff;
+  background: #142e68;
+  border: 1px solid #ffffff66;
+  border-radius: 1.1rem;
+  padding: 0.75rem 1rem;
+  box-shadow: 0 4px 16px #08124529;
+}
+.demo-theme-admin:hover {
+  background: #1e417e;
+}
+.demo-theme-admin:focus-visible {
+  outline-color: white;
+}
+.demo-theme-admin small {
+  display: block;
+  font-size: 0.8rem;
+  color: #d7eaff;
+  font-weight: 450;
+}
+.demo-theme-admin svg:first-child {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: #97ddff;
+}
+.demo-theme-admin svg:last-child {
+  margin-left: auto;
+}
+@media (max-width: 48rem) {
+  .demo-entry-actions {
+    display: contents;
+  }
+  .demo-theme-admin {
+    grid-area: 3/1/4/-1;
+    padding: 0.6rem 0.9rem;
+  }
+}

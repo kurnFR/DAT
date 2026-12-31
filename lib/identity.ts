@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { demoPickerEnabled } from "./demo-mode.ts";
-import { matchesDemoAccount } from "./demo-accounts.ts";
+import { matchesDemoAccount, themeSimulator } from "./demo-accounts.ts";
 import { acceptOtp } from "./standalone.ts";
 import { standalone, digest, passwordHash, type DB } from "./db.ts";
 import { check } from "./intake.ts";
@@ -357,6 +357,15 @@ export async function closeSession(
   sid: string,
   event: "LOGOUT" | "REPLACED",
 ) {
+  if (sid.startsWith("themes:")) {
+    check(demoPickerEnabled());
+    const closed = await db.query(
+      "DELETE FROM demo_theme_sessions WHERE digest=$1",
+      [sid],
+    );
+    if (closed.rowCount) await log(db, themeSimulator.id, event);
+    return;
+  }
   const row = (
     await db.query(
       "DELETE FROM sessions WHERE digest=$1 RETURNING actor,provider",
@@ -378,11 +387,25 @@ export async function session(db: DB, id: string, via?: string) {
 // A demo session is never MFA evidence. Keep its storage namespace distinct
 // even from a regular password login by the same synthetic user.
 export function sessionKey(token: string) {
+  if (token.startsWith("themes.")) return "themes:" + digest(token);
   return (token.startsWith("demo.") ? "demo:" : "") + digest(token);
 }
 export async function startDemo(db: DB, raw: unknown) {
   check(demoPickerEnabled(), 404, "Demo tidak tersedia.");
   const { id } = z.strictObject({ id: account }).parse(raw);
+  if (id === themeSimulator.id) {
+    const token = "themes." + secret();
+    await db.query("DELETE FROM demo_theme_sessions WHERE expires_at<=now()");
+    const opened = await db.query(
+      `INSERT INTO demo_theme_sessions(digest,expires_at)
+       SELECT $1, now()+interval '8 hours'
+       WHERE current_database()='dat_pilot' AND current_setting('cluster_name')='dat-pilot'`,
+      [sessionKey(token)],
+    );
+    check(opened.rowCount);
+    await log(db, id, "DEMO_START");
+    return token;
+  }
   const user = (
     await db.query(
       `SELECT id,role,dept FROM users

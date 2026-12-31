@@ -11,11 +11,12 @@ import {
   Layers,
   LoaderCircle,
   Printer,
+  Palette,
   ScanSearch,
   ShieldCheck,
   Info,
 } from "lucide-react";
-import { demoRoles } from "../lib/demo-accounts";
+import { demoRoles, themeSimulator } from "../lib/demo-accounts";
 import { api, errorText } from "../lib/client";
 import { Selection } from "./ui/selection";
 import { GuideButton } from "./guide";
@@ -89,7 +90,26 @@ export function DemoPicker({
             <h1>Pilih peran demo</h1>
             <p>Pilih departemen dan peran untuk masuk tanpa kata sandi.</p>
           </div>
-          <GuideButton role="PREVIEW" />
+          <div className="demo-entry-actions">
+            <button
+              className="demo-theme-admin"
+              data-account={themeSimulator.id}
+              aria-label="Administrator demo"
+              disabled={!!pending}
+              onClick={() => void choose(themeSimulator.id)}
+            >
+              <Palette />
+              <span>
+                Administrator demo<small>Atur tema aplikasi</small>
+              </span>
+              {pending === themeSimulator.id ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <ChevronRight />
+              )}
+            </button>
+            <GuideButton role="PREVIEW" />
+          </div>
         </div>
         <section className="demo-directory" aria-label="Akun demo">
           <div

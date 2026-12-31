@@ -111,6 +111,7 @@ export function NoticeButton() {
     <>
       <button
         data-guide="notices"
+        title="Pratinjau notifikasi"
         className="secondary"
         onClick={() => setOpen(true)}
       >

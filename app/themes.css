@@ -286,7 +286,12 @@
   --sub: #c5b4d6;
   --line: #463354;
 }
-:root:is([data-theme="Indigo"], [data-theme="Marina"], [data-theme="Orchid"]) {
+:root:is(
+  [data-theme="Cakrawala"],
+  [data-theme="Indigo"],
+  [data-theme="Marina"],
+  [data-theme="Orchid"]
+) {
   --float: color-mix(in srgb, var(--surface) 92%, var(--tone));
   &[data-accent="auto"] {
     --accent: var(--tone);
@@ -528,5 +533,76 @@
   :root[data-theme="Orchid"] .workspace-nav {
     background: var(--surface);
     backdrop-filter: none;
+  }
+}
+
+/* Keep each palette visible at tablet and phone widths and with a custom accent. */
+:root:is(
+  [data-theme="Emerald"],
+  [data-theme="Ocean"],
+  [data-theme="Midnight"],
+  [data-theme="Violet"],
+  [data-theme="Minimal"]
+) {
+  & nav .brand span {
+    background: var(--brand);
+    box-shadow: inset 0 0 0 1px #ffffff38;
+  }
+  & .stats .stat[aria-pressed="true"] {
+    background: var(--brand);
+    color: white;
+  }
+  & .stats .stat[aria-pressed="true"] b {
+    color: white;
+  }
+  &[data-dark="true"] .stats .stat[aria-pressed="true"] {
+    background: var(--float);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+}
+:root[data-theme="Marina"] .workspace-nav {
+  color: #f1fcff;
+  --sub: #b9d6df;
+  --ink: #f1fcff;
+  --track: #ffffff14;
+}
+:root[data-theme="Marina"] .workspace-nav .tabs {
+  --ink: #f1fcff;
+  --sub: #c4e0ea;
+  --accent: #8bfce1;
+  --float: #11605e;
+  --highlight: #11605e;
+}
+@media (max-width: 63.999rem), (max-height: 35rem) {
+  :root[data-theme="Marina"] .workspace-nav,
+  :root[data-theme="Marina"] .workspace-nav .tabs {
+    background: #102f43;
+  }
+  :root[data-theme="Marina"] .workspace-nav .tabs small {
+    color: #f1fcff;
+    background: #11605e;
+  }
+}
+:root[data-dark][data-theme] .theme-saved[role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  position: fixed;
+  z-index: 20;
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92vw;
+  pointer-events: none;
+  border-radius: 1.5rem;
+  color: var(--surface);
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+@media (max-width: 42rem) {
+  :root[data-dark][data-theme] .theme-saved[role="status"] {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 }

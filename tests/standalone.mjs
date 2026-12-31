@@ -86,6 +86,7 @@ for (const path of [
   "v1/integrations/proposals",
 ])
   await call(path, null, {}, 404);
+await call("demo/start", null, { id: "DEMO-ADMIN" }, 404);
 const tag = randomBytes(3).toString("hex").toUpperCase();
 const admin = (fields, status) => call("admin", "ADMIN", fields, status);
 async function activate({ id, code }) {

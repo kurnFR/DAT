@@ -25,6 +25,6 @@ COPY lib ./lib
 COPY db ./db
 COPY scripts/*.ts scripts/source.mjs ./scripts/
 COPY deploy/*.ts ./deploy/
-COPY deploy/server/*.ts deploy/server/grants.sql ./deploy/server/
+COPY deploy/server/*.ts deploy/server/grants.sql deploy/server/demo-themes.sql ./deploy/server/
 USER node
 CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "3200"]

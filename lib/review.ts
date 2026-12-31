@@ -5,6 +5,7 @@ import { validInk, type Evidence } from "./review-tools.ts";
 import { anchor, lineAnchor } from "./highlights.ts";
 import { plan } from "./policy.ts";
 import { z } from "zod";
+import { maxText, maxLines, palette } from "./annotations.ts";
 import { activeRules, applyRules } from "./sop.ts";
 import { type DB, digest, standalone } from "./db.ts";
 import { type Actor, check, uuid, assignment } from "./intake.ts";
@@ -17,16 +18,54 @@ const base = { revision: uuid, bookHash: z.string().regex(/^[a-f0-9]{64}$/) };
 const confirm = { ...base, confirmed: z.literal(true) };
 const page = z.int().positive();
 const unit = z.number().min(0).max(1);
-const mark = z.strictObject({
-  kind: z.enum(["PEN", "SIGN", "HIGHLIGHT", "STRIKE", "AI"]),
-  color: z.enum(["teal", "gold", "red", "blue"]),
-  page,
-  points: z
-    .array(z.tuple([unit, unit]))
-    .min(2)
-    .max(400),
-  quote: z.string().max(300).optional(),
-});
+const color = z.union([
+  z.enum(paletteKeys()),
+  z.string().regex(/^#[a-f0-9]{6}$/i),
+]);
+function paletteKeys() {
+  return Object.keys(palette) as (keyof typeof palette)[];
+}
+const points = z.array(z.tuple([unit, unit]));
+const mark = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.enum(["PEN", "SIGN", "HIGHLIGHT", "STRIKE", "AI"]),
+    color,
+    page,
+    points: points.min(2).max(400),
+    quote: z.string().max(300).optional(),
+  }),
+  z.strictObject({
+    kind: z.enum(["RECT", "ELLIPSE"]),
+    color,
+    page,
+    points: points
+      .length(2)
+      .refine(
+        (p) => p.length === 2 && p[0][0] !== p[1][0] && p[0][1] !== p[1][1],
+      ),
+  }),
+  z.strictObject({
+    kind: z.literal("TEXT"),
+    color,
+    page,
+    points: points.length(1),
+    text: z
+      .string()
+      .max(maxText)
+      .refine(
+        (s) =>
+          !!s.trim() && !s.includes("\r") && s.split("\n").length <= maxLines,
+      ),
+    bold: z.boolean(),
+    italic: z.boolean(),
+    underline: z.boolean(),
+    strike: z.boolean(),
+    align: z.enum(["left", "center", "right", "justify"]),
+    list: z.enum(["none", "bullet", "number"]),
+    background: color.nullable(),
+  }),
+]);
+export type Mark = z.infer<typeof mark>;
 const command = z.discriminatedUnion("action", [
   z.strictObject({ ...base, action: z.enum(["OPEN", "FINAL", "RETRY_STAMP"]) }),
   z.strictObject({ ...base, action: z.literal("PAGE"), page }),
@@ -407,7 +446,11 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
           );
           check(line, 422, "Kutipan dan koordinat harus sesuai dengan buku.");
         } else
-          check(m.quote === undefined, 400, "Kutipan hanya untuk saran AI.");
+          check(
+            !("quote" in m) || m.quote === undefined,
+            400,
+            "Kutipan hanya untuk saran AI.",
+          );
       }
       await db.query(
         "INSERT INTO review_layers(revision,actor,book_hash,version,marks,note) VALUES($1,$2,$3,$4,$5,$6)",

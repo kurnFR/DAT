@@ -125,6 +125,52 @@
 .director-desk[data-panel="false"] .desk-side {
   display: none;
 }
+.review-divider {
+  --grip: 17px;
+  grid-area: 1/2;
+  justify-self: start;
+  width: var(--grip);
+  margin-left: -1px;
+  position: relative;
+  z-index: 3;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+.review-divider::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 3.25rem;
+  width: 4px;
+  border-radius: 1rem;
+  background: var(--sub);
+  opacity: 0.6;
+}
+.review-divider:is(:hover, :focus-visible, :active) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.review-divider:is(:hover, :focus-visible, :active)::before {
+  background: var(--accent);
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .review-divider {
+    --grip: 24px;
+  }
+  .director-desk .review-divider:not([hidden]) + .desk-side {
+    padding-left: 1.5rem;
+  }
+}
+@media (max-width: 899px) {
+  .review-divider {
+    grid-area: 1/1;
+    justify-self: end;
+    margin: 0 calc(var(--panel-width) - var(--grip) + 1px) 0 0;
+  }
+}
 .director-desk .reader-nav {
   position: sticky;
   top: 0;
@@ -309,7 +355,7 @@
     position: relative;
     z-index: 2;
     justify-self: end;
-    width: min(25rem, 96vw);
+    width: var(--panel-width);
     box-shadow: -1rem 0 3rem #0002;
   }
   .director-desk .reader-shade {
@@ -403,9 +449,6 @@
   }
   .director-desk .reader-tabs {
     margin: 0;
-  }
-  .director-desk .desk-side {
-    width: min(25rem, 90vw);
   }
 }
 @media (max-width: 22rem) {

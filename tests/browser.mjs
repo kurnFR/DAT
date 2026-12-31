@@ -75,6 +75,46 @@ try {
         await page.locator(".folio rect:not([data-automatic])").count(),
         1,
       );
+      await btn("Warna tinta").click();
+      await label("Kode HEX").fill("#12XY");
+      assert.ok(await btn("Pakai warna").isDisabled());
+      await label("Kode HEX").fill("A35");
+      await btn("Pakai warna").click();
+      for (const [tool, kind] of [
+        ["Kotak", "RECT"],
+        ["Lingkaran", "ELLIPSE"],
+      ]) {
+        await btn(tool).click();
+        const area = await page.locator(".folio svg").boundingBox();
+        const top = kind === "RECT" ? 110 : 200;
+        await page.mouse.move(area.x + 195, area.y + top + 50);
+        await page.mouse.down();
+        await page.mouse.move(area.x + 50, area.y + top);
+        await page.mouse.up();
+        const shape = page.locator(`.folio [data-annotation="${kind}"]`);
+        await shape.waitFor();
+        assert.equal(await shape.getAttribute("stroke"), "#AA3355");
+      }
+      await btn("Teks").click();
+      const area = await page.locator(".folio svg").boundingBox();
+      await page.mouse.click(area.x + 60, area.y + 280);
+      await label("Isi anotasi").fill("Periksa biaya");
+      await btn("Tebal").click();
+      await btn("Latar teks").click();
+      await btn("Kuning").click();
+      await btn("Pakai warna").click();
+      await btn("Terapkan teks").click();
+      const text = page.locator(".folio .annotation-copy");
+      await text.waitFor();
+      await btn("Sembunyikan anotasi").click();
+      await text.waitFor({ state: "detached" });
+      assert.equal(await automatic.count(), 1);
+      await btn("Tampilkan anotasi").click();
+      await text.waitFor();
+      await btn("Urungkan").click();
+      await text.waitFor({ state: "detached" });
+      await btn("Ulangi").click();
+      await text.waitFor();
     }
     await btn("Keluar layar penuh").click();
     if (file === "desktop") {
@@ -89,8 +129,15 @@ try {
         "Periksa kembali halaman pertama",
       );
       assert.equal(
-        await page.locator(".folio rect:not([data-automatic])").count(),
+        await page
+          .locator(".folio rect:not([data-automatic],[data-annotation])")
+          .count(),
         1,
+      );
+      assert.equal(await page.locator(".folio [data-annotation]").count(), 3);
+      assert.equal(
+        await page.locator(".folio .annotation-copy").innerText(),
+        "Periksa biaya",
       );
     }
     await fit();
@@ -331,7 +378,10 @@ try {
   await btn("Original").click();
   await page.locator(".v2-book.previous img").first().waitFor();
   assert.equal(await btn("Setujui").count(), 0);
-  await btn("Revisi aktif").click();
+  assert.equal(await btn("Revisi aktif").count(), 0);
+  assert.equal(await btn("Fokus AI").count(), 0);
+  await btn("Kembali ke revisi").click();
+  await page.locator(".v2-book.current img").first().waitFor();
   await btn("AI Review").click();
   await page.locator(".v2-summary").waitFor();
   await page.locator(".v2-compare").waitFor();
@@ -437,6 +487,30 @@ try {
   );
   await signIn("DIRECTOR-A");
   await desk(true);
+  const divider = page.getByRole("separator", { name: "Lebar AI Review" });
+  const panelWidth = () =>
+    page.locator("#director-panel").evaluate((e) => e.offsetWidth);
+  const originalWidth = await panelWidth();
+  const dragPanel = async (delta) => {
+    const grip = await divider.boundingBox();
+    const x = Math.round(grip.x + grip.width / 2),
+      y = Math.round(grip.y + grip.height / 2);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + delta, y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await dragPanel(-120);
+  assert.equal(await panelWidth(), originalWidth + 120);
+  await dragPanel(48);
+  assert.equal(await panelWidth(), originalWidth + 72);
+  await divider.press("ArrowLeft");
+  assert.equal(await panelWidth(), originalWidth + 88);
+  await divider.press("ArrowRight");
+  await btn("Sembunyikan panel").click();
+  await divider.waitFor({ state: "hidden" });
+  await btn("AI Review").click();
+  assert.equal(await panelWidth(), originalWidth + 72);
   await btn("AI Chat").click();
   await label("Tanya isi buku").fill("sorot 12 unit");
   await btn("Tanya asisten").click();
@@ -452,6 +526,9 @@ try {
   await label("Catatan tinjauan").fill("Periksa jumlah dan lampiran");
   await btn("Tutup").click();
   await desk(true);
+  assert.equal(await panelWidth(), originalWidth + 72);
+  await divider.dblclick();
+  assert.equal(await panelWidth(), originalWidth);
   assert.equal(
     await label("Catatan tinjauan").inputValue(),
     "Periksa jumlah dan lampiran",
@@ -656,6 +733,7 @@ try {
     "Indigo",
     "Marina",
     "Orchid",
+    "Cakrawala",
     "Midnight",
     "Ocean",
     "Emerald",
@@ -669,6 +747,34 @@ try {
     await label("Kerapatan").selectOption("compact");
     await btn("Simpan tampilan").click();
     await page.locator(".theme-gallery").waitFor({ state: "hidden" });
+    const savedTheme = page.getByText("Tampilan tersimpan · " + name, {
+      exact: true,
+    });
+    await savedTheme.waitFor();
+    assert.ok(
+      await savedTheme.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const luminance = (color) => {
+          const channels = color
+            .match(/\d+/g)
+            .slice(0, 3)
+            .map((n) => Number(n) / 255)
+            .map((c) =>
+              c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+            );
+          return (
+            channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+          );
+        };
+        const text = luminance(style.color),
+          background = luminance(style.backgroundColor);
+        return (
+          (Math.max(text, background) + 0.05) /
+            (Math.min(text, background) + 0.05) >=
+          4.5
+        );
+      }),
+    );
     await page
       .locator('html[data-theme="' + name + '"][data-dark=true]')
       .waitFor();

@@ -1,6 +1,10 @@
 # PRD Improvement DAT — Prototype V2 dan Adopsi Fitur Referensi
 
-> **Tema aplikasi** · [Panduan sembilan tema, pratinjau, dan kunci per departemen](THEMES.md). Administrator mengelola tema di tab **Tema aplikasi**. Pengguna mencoba tema melalui ikon palet **Tampilan**.
+> **Panel AI Review · 31 Desember 2026** · [Panduan mengatur lebar panel dan membandingkan revisi](V2-LOCAL.md). DAT-V2-02 menggunakan pembatas yang bisa diseret. Tombol **Revisi aktif** dan **Fokus AI** dihapus. Kontrol versi hanya tampil saat tersedia dokumen pembanding.
+
+> **Anotasi PDF · 31 Desember 2026** · [Panduan alat dan warna](ANNOTATIONS.md). Implementasi lokal sebagian DAT-V2-17 menambahkan kotak, lingkaran, teks berformat, warna HEX, visibilitas anotasi dan pengulangan tindakan. Hak akses dan alur keputusan tetap sama.
+
+> **Tema aplikasi** · Cakrawala menambahkan navigasi samping yang bisa dilipat dan diubah lebarnya, pencarian cepat serta kepala halaman bergradasi. [Panduan sepuluh tema, pratinjau, dan kunci per departemen](THEMES.md). Administrator mengelola tema di tab **Tema aplikasi**. Pengguna mencoba tema melalui ikon palet **Tampilan**. Di port 3200, pilih **Administrator demo** untuk menguji kebijakan tema tanpa mengubah standalone.
 
 > **Tahap keempat V2** · [Antrean, favorit, pintasan, akses buku, SLA dan templat alasan](V2-QUEUE.md). Empat sakelar baru tersedia di tab **Tampilan**.
 
@@ -308,7 +312,7 @@ Default di bawah adalah rekomendasi untuk pilot terkendali. “On” berarti fit
 | `settings.center.enabled` | Settings Center Administrator | On | Global | Peran ADMINISTRATOR dan MFA |
 | `settings.fourEyes.enabled` | Persetujuan dua orang untuk setting sensitif | On | Global | Minimal dua admin atau admin + pemilik produk |
 | `workspace.threePanel.enabled` | Workspace Original \| Revisi \| AI | On | Global/role | Buku revisi dan, untuk Original, revisi pembanding |
-| `workspace.defaultPreset` | Preset awal: Seimbang/Fokus AI/Fokus Revisi/Fokus Original/2 Panel | Fokus AI untuk Direktur, Seimbang untuk Sekretaris | Role/departemen | Preferensi pengguna dapat menimpa bila tidak dikunci |
+| `workspace.defaultPreset` | Tata letak awal saat pembanding tersedia | Seimbang | Role/departemen | Preferensi pengguna dapat menimpa bila tidak dikunci |
 | `workspace.stickyDecisionBar.enabled` | Sticky Approve/Reject/Klarifikasi/Tanda Tangan | On | Role | Klarifikasi mengikuti `clarification.enabled` |
 | `clarification.enabled` | Klarifikasi non-keputusan Direktur | On | Global/departemen | Jalur Sekretaris; tidak mengubah outcome |
 | `ai.panel.enabled` | Panel AI terstruktur | On (simulasi di V2.0) | Global/departemen | OCR/AI lokal; label simulasi sampai commissioning |
@@ -387,11 +391,11 @@ Format setiap fitur: masalah, referensi, user story, kebutuhan fungsional, setti
 **Status terhadap DAT:** Baru/Extend. Workspace existing dua kolom; buku, anotasi, panel AI sederhana, dan keputusan sudah ada.
 **Masalah:** Direktur harus membandingkan revisi aktif dengan daftar diff teks dan menggulir panel samping untuk memutuskan. Dokumen Original tidak tampil berdampingan, panel dapat terasa kecil, dan tombol keputusan tidak selalu terlihat.
 **Referensi:** Adobe Acrobat Compare Files untuk side-by-side dan highlight perbedaan; Docusign Agreement Desk untuk intake sampai keputusan dalam satu hub; Spellbook untuk hasil ekstraksi berdampingan.
-**User story:** Sebagai Direktur, saya memilih Fokus AI untuk membaca ringkasan, mengklik highlight biaya, melihat Original dan Revisi tersorot pada lokasi terkait, lalu menyetujui dari sticky bar tanpa berpindah halaman.
+**User story:** Sebagai Direktur, saya menyeret batas kiri AI Review untuk memperlebar ringkasan, mengklik highlight biaya, melihat Original dan Revisi tersorot pada lokasi terkait, lalu menyetujui dari sticky bar tanpa berpindah halaman.
 **Kebutuhan fungsional:**
 
-- Tiga panel: **Original** (revisi pembanding yang sah), **Revisi** (buku aktif yang akan diputuskan), dan **Panel AI**. Bila tidak ada pembanding, panel Original menampilkan status “Belum ada versi pembanding” dan layout menyarankan dua panel.
-- Preset: Seimbang, Fokus AI, Fokus Revisi, Fokus Original, dan 2 Panel Revisi+AI. Divider dapat digeser dengan mouse, sentuhan, dan keyboard; panel dapat collapse, maximize/fokus, dan dikembalikan.
+- Tiga panel: **Original** (revisi pembanding yang sah), **Revisi** (buku aktif yang akan diputuskan), dan **Panel AI**. Bila tidak ada pembanding, hanya buku aktif dan AI Review yang tampil.
+- Pembatas AI Review dapat digeser dengan mouse, sentuhan dan keyboard. Klik dua kali atau tekan Enter untuk kembali ke lebar awal. Perubahan ukuran mempertahankan posisi baca, anotasi dan tab yang dipilih.
 - Di HP/tablet sempit, panel menjadi tab Original/Revisi/AI dengan indikator perubahan dan keputusan tetap mudah dijangkau. Layout pilihan pengguna tersimpan per pengguna dan perangkat kelas layar, tunduk pada kunci admin.
 - Sinkronisasi halaman dan sorotan: klik highlight AI atau perubahan menggerakkan panel terkait ke halaman dan koordinat kutipan; tanda BERUBAH pada Revisi dan NILAI LAMA pada Original.
 - Sticky decision bar untuk role berwenang: Approve/Setujui, Reject/Tolak, Klarifikasi (bila aktif), Tanda Tangan (bila aktif), serta status draf anotasi belum tersimpan. Bar tidak menutupi isi dokumen dan tetap dapat diakses keyboard.
@@ -399,11 +403,11 @@ Format setiap fitur: masalah, referensi, user story, kebutuhan fungsional, setti
 - Keadaan AI UNAVAILABLE tetap memungkinkan tinjauan manual atas buku lengkap. Buku tidak utuh tetap memblokir penerusan dan keputusan sesuai baseline.
 
 **Setting Administrator:** `workspace.threePanel.enabled` On; `workspace.defaultPreset` per role; `workspace.allowUserLayout` On; `workspace.stickyDecisionBar.enabled` On; `workspace.mobileTabs.enabled` On; lebar minimum panel dan preset yang diizinkan dapat diatur.
-**UX:** Label panel jelas, indikator revisi dan hash singkat, tombol fokus per panel, zoom dokumen, dan peringatan bila panel Original bukan pembanding yang sah.
+**UX:** Label panel jelas, indikator revisi dan hash singkat, pegangan pembatas yang terlihat, zoom dokumen, dan peringatan bila panel Original bukan pembanding yang sah.
 **Data/API/migrasi:** Preferensi layout per pengguna; API halaman buku untuk revisi pembanding dengan otorisasi dan hash yang sama ketatnya; koordinat highlight dari analisis. Tidak ada perubahan outcome.
 **Acceptance criteria:**
 
-1. Pada desktop, tiga panel tampil tanpa tumpang tindih dan divider dapat digeser; preset Fokus AI memperbesar panel AI tanpa menghilangkan akses ke Revisi.
+1. Di desktop, menggeser pembatas ke kiri memperlebar AI Review dan ke kanan mempersempitnya. Buku dan tombol keputusan tetap terlihat. Lebar dipulihkan saat akun yang sama membuka kembali buku pada kelas layar yang sama.
 2. Klik highlight biaya menggerakkan Original dan Revisi ke kutipan terkait atau menampilkan alasan bila kutipan tidak ditemukan.
 3. Di lebar HP, tab Original/Revisi/AI dapat diganti satu ketuk dan sticky bar tidak menutupi tombol konfirmasi.
 4. Mematikan `workspace.threePanel.enabled` mengembalikan workspace dua kolom existing tanpa kehilangan anotasi atau draf.
