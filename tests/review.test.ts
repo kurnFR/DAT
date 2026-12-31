@@ -1,3 +1,4 @@
+import { disabled, enabled } from "../lib/v2.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
@@ -104,7 +105,93 @@ test("03A access, scoped OCR questions, anchored edits and immutable correction 
     200,
   );
   const replacement = await create(4, c);
-  const comparison = (await command(replacement, sec, "OPEN")).value.ai;
+  const first = (await command(replacement, sec, "OPEN")).value;
+  assert.equal(first.original, null);
+  const old = { page: 1, previousHash: c.bookHash };
+  assert.equal(
+    (await command(replacement, sec, "ORIGINAL_PAGE", old)).status,
+    403,
+  );
+  const config = {
+    flags: enabled,
+    scope: "*:*",
+    reason: "V2 QA",
+    version: "0",
+  };
+  assert.equal((await req("review-settings", pic, config)).status, 403);
+  assert.equal(
+    (await req("review-settings", sec, { ...config, scope: "A:*" })).status,
+    403,
+  );
+  assert.equal((await req("review-settings", sec, config)).status, 200);
+  assert.equal((await req("review-settings", sec, config)).status, 409);
+  assert.equal(
+    (await req("review-settings", director)).value.current.length,
+    0,
+  );
+  const second = (await command(replacement, sec, "OPEN")).value;
+  assert.equal(second.original.hash, c.bookHash);
+  assert.deepEqual(second.v2.flags, enabled);
+  assert.equal(
+    (
+      await command(replacement, sec, "ORIGINAL_PAGE", {
+        ...old,
+        previousHash: replacement.bookHash,
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await command(replacement, sec, "ORIGINAL_PAGE", { ...old, page: 9999 }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await command(replacement, sec, "ORIGINAL_PAGE", old)).status,
+    200,
+  );
+  assert.match(
+    (
+      await command(replacement, sec, "ASK", {
+        question: "Apa perubahan revisi?",
+      })
+    ).value.text,
+    /Hasil OCR/,
+  );
+  assert.equal(
+    (
+      await req("review-settings", sec, {
+        ...config,
+        version: "1",
+        flags: disabled,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await command(replacement, sec, "ORIGINAL_PAGE", old)).status,
+    403,
+  );
+  await forward(replacement);
+  assert.equal((await req("review-settings", director, config)).status, 200);
+  const restricted = (await command(replacement, director, "OPEN")).value;
+  assert.equal(restricted.original, null);
+  assert.equal(restricted.ai.previous, null);
+  assert.equal(
+    (await command(replacement, director, "ORIGINAL_PAGE", old)).status,
+    403,
+  );
+  assert.equal(
+    (
+      await req("review-settings", director, {
+        ...config,
+        flags: disabled,
+        version: "1",
+      })
+    ).status,
+    200,
+  );
+  const comparison = second.ai;
   assert.equal(comparison.previous.revision, c.revision);
   for (const expected of [/14000000/, /18 J\s*anuari 2027/, /30 hari/])
     assert.ok(

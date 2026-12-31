@@ -1,6 +1,12 @@
+import { changeView, worklist } from "./worklist.ts";
+import { integrationStatus } from "./integrations.ts";
+import { notices } from "./notices.ts";
+import { questions } from "./questions.ts";
+import { toolsCenter } from "./tool-policy.ts";
+import { settingsCenter } from "./v2-settings.ts";
 import { demoPickerEnabled } from "./demo-mode.ts";
 import { allowed, principal, report, live } from "./reporting.ts";
-import { preferences } from "./appearance.ts";
+import { preferences, themeSettings } from "./appearance.ts";
 import { releaseCommand, resultFile, optedIn } from "./release.ts";
 import { review } from "./review.ts";
 import { stamp, validateArtifact } from "./evidence.ts";
@@ -318,6 +324,7 @@ export async function handle(req: Request) {
         ),
       );
     const evidence = post && path.match(/^\/api\/evidence\/([0-9a-f]{48})$/);
+    const thread = path.match(/^\/api\/proposals\/([^/]+)\/clarifications$/);
     const workspace = post && path.match(/^\/api\/proposals\/([^/]+)\/review$/);
     const receive = post && path.match(/^\/api\/proposals\/([^/]+)\/receive$/);
     const raw =
@@ -328,13 +335,57 @@ export async function handle(req: Request) {
               ? 10600000
               : standalone && evidence
                 ? 26000000
-                : evidence || workspace
+                : evidence || workspace || thread
                   ? 3000000
                   : 32768,
           )
         : null;
     const result = await tx(async (db) => {
       const user = await principal(db, sid);
+      if (path === "/api/theme-settings")
+        return json(
+          await themeSettings(
+            db,
+            user,
+            post ? JSON.parse(raw!.toString()) : undefined,
+          ),
+        );
+      if (path === "/api/integration-status") {
+        check(!post, 405, "Metode tidak didukung");
+        return json(await integrationStatus(db, user));
+      }
+      const notice = path.match(/^\/api\/notices(?:\/([a-f0-9]{64}))?$/);
+      if (notice) {
+        check(!post, 405, "Metode tidak didukung");
+        return json(await notices(db, user, notice[1]));
+      }
+      if (path === "/api/review-tools")
+        return json(
+          await toolsCenter(
+            db,
+            user,
+            post ? JSON.parse(raw!.toString()) : undefined,
+          ),
+        );
+      if (thread) {
+        const result = await questions(
+          db,
+          user,
+          thread[1],
+          post ? JSON.parse(raw!.toString()) : undefined,
+        );
+        return result.bytes
+          ? binary({ bytes: result.bytes, filename: result.filename })
+          : json(result);
+      }
+      if (path === "/api/review-settings")
+        return json(
+          await settingsCenter(
+            db,
+            user,
+            post ? JSON.parse(raw!.toString()) : undefined,
+          ),
+        );
       if (standalone && path === "/api/admin")
         return json(
           await administer(
@@ -472,16 +523,21 @@ export async function handle(req: Request) {
           },
         });
       }
-      if (!post && path === "/api/inbox")
+      if (post && path === "/api/inbox/views")
+        return json(await changeView(db, user, JSON.parse(raw!.toString())));
+      if (!post && path === "/api/inbox") {
+        const items = await inbox(db, user);
         return json({
           user,
           preferences: await preferences(db, user),
           reporting: await allowed(db, user),
           consent: await optedIn(db, user.id),
-          items: await inbox(db, user),
+          items,
+          worklist: await worklist(db, user, items),
           drafts: await drafts(db, user),
           people: await directory(db, user),
         });
+      }
       if (!post && path.startsWith("/api/samples/")) {
         const s = (await allSamples()).find(
           (f) => path === "/api/samples/" + f.name,

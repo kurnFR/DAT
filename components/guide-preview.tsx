@@ -310,14 +310,20 @@ function Scene({ step, route }: { step: Step; route: Route }) {
               </div>
             ) : (
               <>
-                <strong>Setujui · {label(item)} · R0</strong>
+                <strong>Setujui proposal ini?</strong>
+                <p>
+                  {label(item)} / Revisi 0 · {item.title}
+                </p>
                 <label>
                   Alasan Direktur (opsional)
                   <textarea readOnly value="Sesuai anggaran." />
                 </label>
-                <button className="primary" data-guide="decide">
-                  Konfirmasi keputusan
-                </button>
+                <div className="forward-actions">
+                  <button className="secondary">Tidak</button>
+                  <button className="primary" data-guide="decide">
+                    Ya
+                  </button>
+                </div>
               </>
             )
           ) : (

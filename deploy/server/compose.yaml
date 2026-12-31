@@ -69,6 +69,12 @@ services:
 networks:
   backend:
     internal: true
+    ipam:
+      config:
+        - subnet: 10.220.22.0/24
   frontend:
+    ipam:
+      config:
+        - subnet: 10.220.24.0/24
 volumes:
   data:

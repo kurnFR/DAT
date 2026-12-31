@@ -5,6 +5,7 @@ export type Person = {
   managerName: string;
 };
 export type Item = {
+  templatesEnabled?: boolean;
   id: string;
   number: string;
   title: string;
@@ -28,6 +29,7 @@ export type Item = {
   reminder?: boolean;
   failed?: boolean;
   alerted: boolean;
+  clarification_count?: number;
   file_count: number;
   created_at: string;
   seq: string;
@@ -63,6 +65,7 @@ export type Draft = {
   files: Doc[];
 };
 export type State = {
+  worklist?: import("./queue").Worklist;
   consent: boolean;
   preferences: import("./appearance").Preferences;
   reporting: boolean;

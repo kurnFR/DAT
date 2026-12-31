@@ -316,10 +316,12 @@ const order = Object.keys(columns) as Key[];
 const toKey = (r: Cycle, k: Key) =>
   k === "state" ? status(r) : k === "sla" ? labels[sla(r)] : r[k];
 function Monitor({
+  director,
   rows,
   open,
 }: {
   rows: Cycle[];
+  director?: boolean;
   open?: (id: string) => void;
 }) {
   const [expanded, expand] = useState<string[]>([]),
@@ -404,7 +406,8 @@ function Monitor({
           <tbody>
             {visible.map((group) => {
               const r = group[0],
-                shown = expanded.includes(r.id);
+                shown = expanded.includes(r.id),
+                direct = director && open && r.current;
               const toggle = () =>
                 expand(
                   shown
@@ -417,10 +420,10 @@ function Monitor({
                     <td>
                       <button
                         className="subject-button"
-                        aria-expanded={shown}
-                        onClick={toggle}
+                        aria-expanded={direct ? undefined : shown}
+                        onClick={direct ? () => open(r.id) : toggle}
                       >
-                        <ChevronDown />
+                        {!direct && <ChevronDown />}
                         <span>
                           {r.title}
                           <small>
@@ -458,9 +461,16 @@ function Monitor({
                         }
                       >
                         {open && r.current ? (
-                          <button onClick={() => open(r.id)}>
-                            Buka <ArrowUpRight />
-                          </button>
+                          <>
+                            <button onClick={() => open(r.id)}>
+                              Buka <ArrowUpRight />
+                            </button>
+                            {direct && (
+                              <button aria-expanded={shown} onClick={toggle}>
+                                Riwayat
+                              </button>
+                            )}
+                          </>
                         ) : (
                           <button onClick={toggle}>Riwayat</button>
                         )}
@@ -518,9 +528,11 @@ function Monitor({
   );
 }
 export function Dashboard({
+  director,
   open,
   refresh,
 }: {
+  director?: boolean;
   open?: (id: string) => void;
   refresh: number;
 }) {
@@ -655,7 +667,7 @@ export function Dashboard({
         {report && (
           <>
             <Summary report={report} />
-            <Monitor rows={report.rows} open={open} />
+            <Monitor director={director} rows={report.rows} open={open} />
           </>
         )}
       </div>

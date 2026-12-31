@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect } from "react";
 import {
+  Palette,
+  SlidersHorizontal,
   Building2,
   Layers,
   LogOut,
@@ -12,6 +14,8 @@ import {
   Mail,
   History,
 } from "lucide-react";
+import { ThemeCenter, type ThemeActions } from "./theme-center";
+import { SettingsCenter } from "./v2-settings";
 import { AdminSettings, AllProposals, type Profile } from "./administration";
 import type { Rule } from "../lib/sop";
 import { Files, ShieldCheck, ListChecks } from "lucide-react";
@@ -69,6 +73,9 @@ const states = {
   CAPTURED: "Diterima di kotak uji",
 };
 const actions: Record<string, string> = {
+  THEME: "Tema aplikasi",
+  REVIEW_V2: "Pengaturan ruang kerja",
+  REVIEW_TOOLS: "Playbook, klarifikasi dan tanda tangan",
   ARCHIVE: "Hapus pegawai",
   VIEW: "Lihat proposal",
   DOWNLOAD: "Unduh dokumen",
@@ -98,11 +105,17 @@ const tabs = [
   ["Peran", ShieldCheck],
   ["Proposal", Files],
   ["AI & SOP", ListChecks],
+  ["Settings Center", SlidersHorizontal],
+  ["Tema aplikasi", Palette],
   ["Departemen", Building2],
   ["Email uji", Mail],
   ["Riwayat", History],
 ] as const;
-export function Admin({ logout }: { logout: () => Promise<void> }) {
+export function Admin({
+  logout,
+  preview,
+  save,
+}: { logout: () => Promise<void> } & ThemeActions) {
   const [data, setData] = useState<Directory>(),
     [panel, setPanel] = useState(""),
     [selected, setSelected] = useState<Member>(),
@@ -235,6 +248,17 @@ export function Admin({ logout }: { logout: () => Promise<void> }) {
           )}
           {!data ? (
             <p className="p-6">Memuat data…</p>
+          ) : tab === "Settings Center" ? (
+            <SettingsCenter
+              departments={departments}
+              openThemes={() => setTab("Tema aplikasi")}
+            />
+          ) : tab === "Tema aplikasi" ? (
+            <ThemeCenter
+              departments={departments}
+              save={save}
+              preview={preview}
+            />
           ) : tab === "Proposal" ? (
             <AllProposals departments={departments} />
           ) : tab === "Peran" || tab === "AI & SOP" ? (

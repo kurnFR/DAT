@@ -1,3 +1,4 @@
+import { whatsappPaused } from "./delivery-mode.ts";
 import pg from "pg";
 import { config, pool, tx, type DB } from "./db.ts";
 import { check } from "./intake.ts";
@@ -145,6 +146,7 @@ async function dispatch(id: string, fault?: Fault, clock?: Date) {
       (j.next_at && j.next_at > (clock ?? new Date()))
     )
       return "SKIP";
+    if (j.kind === "WHATSAPP" && whatsappPaused()) return "PAUSED";
     if (r.revoked_at || (r.outcome === "APPROVED" && !r.intact))
       return record(db, id, "SUPPRESSED", j.attempt + 1, "Bukti tidak aktif");
     if (j.kind === "WHATSAPP") {
@@ -276,6 +278,7 @@ export async function runOnce(fault?: Fault) {
  WHERE s.released_at IS NULL AND v.revision IS NULL AND ((s.reminded_at IS NULL AND s.reminder_at<=now()) OR (NOT s.held AND s.due_at<=now())) ORDER BY s.due_at`);
   for (const row of due.rows) await run(() => tick(row.revision));
   for (const kind of ["CALLBACK", "WHATSAPP"]) {
+    if (kind === "WHATSAPP" && whatsappPaused()) continue;
     const jobs = await pool().query(
       "SELECT id FROM delivery_status WHERE kind=$1 AND state IN ('PENDING','RETRY','REPLAY') AND (next_at IS NULL OR next_at<=now())",
       [kind],

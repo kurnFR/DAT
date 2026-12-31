@@ -166,21 +166,21 @@ export function guideSteps(route: Route, local: boolean): Step[] {
     "inbox",
     "record",
     "Tinjau sebagai Direktur",
-    "Direktur masuk dengan akun pribadi, memilih proposal berstatus Ditinjau Direktur dan mengklik Buka buku PDF. Periksa sorotan otomatis dan catatan Sekretaris dengan mencocokkannya ke buku asli.",
+    "Klik judul proposal berstatus Ditinjau Direktur. Buku langsung terbuka. Gulir untuk membaca semua halaman. Di AI Review, pilih sorotan untuk melihat sumbernya, buka AI Chat untuk bertanya, atau Detail untuk membaca catatan Sekretaris.",
   );
   add(
     director,
     "desk",
     "approve",
     "Pilih keputusan",
-    "Klik Setujui untuk mengikuti contoh ini. Direktur juga dapat memilih Tolak atau Minta revisi. Hasil masih perlu dikonfirmasi.",
+    "Klik Setujui di bilah bawah untuk mengikuti contoh ini. Direktur juga dapat memilih Tolak atau Minta revisi. Hasil masih perlu dikonfirmasi.",
   );
   add(
     director,
     "desk",
     "decide",
     "Catat keputusan",
-    "Periksa nomor dan revisi, isi alasan bila perlu, lalu klik Konfirmasi keputusan. Sekretaris menerima pemberitahuan. PIC dan Manajer belum dapat melihat keputusan.",
+    "Periksa nomor dan revisi di dialog. Isi alasan bila perlu. Pilih Ya untuk mencatat keputusan atau Tidak untuk kembali ke buku. Sekretaris menerima pemberitahuan. PIC dan Manajer belum dapat melihat keputusan.",
   );
   add(
     secretary,

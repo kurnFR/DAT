@@ -1,3 +1,4 @@
+import { recordTemplate, templateId } from "./template-use.ts";
 import { z } from "zod";
 import { type DB, config, digest, tx } from "./db.ts";
 import { type Actor, check, current } from "./intake.ts";
@@ -20,6 +21,7 @@ export const releaseSchema = z.discriminatedUnion("action", [
   z.strictObject({
     ...base,
     action: z.literal("RELEASE"),
+    template: templateId,
     reason: z.string().trim().max(500),
     decisionId: z.uuid(),
   }),
@@ -257,6 +259,14 @@ export async function releaseCommand(
     );
   } else if (action === "RELEASE") {
     check(r.decision_id === cmd.decisionId, 409, "Keputusan berubah");
+    await recordTemplate(
+      db,
+      user,
+      revision,
+      "RELEASE_" + r.outcome,
+      cmd.template,
+      reason,
+    );
     await release(db, r, user.id, reason, false);
   } else {
     check(

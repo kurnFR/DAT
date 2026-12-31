@@ -102,6 +102,9 @@ try {
     ["Corporate", "light", "system", "reduce"],
     ["Ocean", "dark", "reduced", "no-preference"],
     ["Violet", "dark", "system", "reduce"],
+    ["Indigo", "light", "system", "reduce"],
+    ["Marina", "light", "reduced", "no-preference"],
+    ["Orchid", "dark", "system", "reduce"],
   ]) {
     settings = {
       theme,
@@ -123,6 +126,21 @@ try {
     await page.waitForSelector("html[data-theme=" + theme + "]");
     for (const width of [320, 360, 390, 768, 1024, 1366, 360]) {
       await dimensions(width, 810);
+      if (width === 1366) {
+        assert.equal(
+          await page
+            .locator("nav")
+            .evaluate((el) => getComputedStyle(el).backdropFilter),
+          "none",
+        );
+        if (theme === "Marina")
+          assert.equal(
+            await page
+              .locator(".profile strong")
+              .evaluate((el) => getComputedStyle(el).color),
+            "rgb(241, 252, 255)",
+          );
+      }
       await page.waitForFunction(aligned);
     }
     assert.equal(
@@ -139,6 +157,16 @@ try {
     await trigger.focus();
     await page.keyboard.press("Enter");
     await page.waitForSelector(".sheet");
+    assert.equal(await page.locator(".theme-gallery button").count(), 9);
+    if (mode === "dark")
+      assert.notEqual(
+        await page
+          .locator('.theme-gallery [data-theme="Corporate"]')
+          .evaluate((el) => getComputedStyle(el).backgroundColor),
+        "rgb(255, 255, 255)",
+      );
+    await page.getByRole("button", { name: "Minimal", exact: true }).click();
+    await page.waitForSelector("html[data-theme=Minimal]");
     assert.equal(
       await page
         .locator(".sheet")
@@ -146,6 +174,7 @@ try {
       "none",
     );
     await page.keyboard.press("Escape");
+    await page.waitForSelector("html[data-theme=" + theme + "]");
     await page.waitForFunction(
       () => document.activeElement?.getAttribute("aria-label") === "Tampilan",
     );

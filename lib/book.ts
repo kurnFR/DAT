@@ -192,6 +192,11 @@ export async function resolveBook(
       ],
     );
   }
+  await verifyBook(book, parts);
+  return { book, p };
+}
+
+async function verifyBook(book: Book, parts: Part[]) {
   valid(
     digest(book.pdf) === book.hash && book.manifest.length === parts.length,
   );
@@ -212,16 +217,59 @@ export async function resolveBook(
     last === book.pages &&
       (await PDFDocument.load(book.pdf)).getPageCount() === last,
   );
-  return { book, p };
+}
+
+// Only after resolveBook has authorized the current revision. The client can
+// pin a hash, never choose an arbitrary historical revision or proposal.
+export async function previousBook(
+  db: DB,
+  user: Actor,
+  currentRevision: string,
+  expectedHash?: string,
+) {
+  const old = (
+    await db.query(
+      `SELECT b.revision,b.hash,b.pages,r.revision_no,r.snapshot_no,p.channel
+ FROM revisions n JOIN proposals p ON p.id=n.proposal
+ JOIN revisions r ON r.id=n.predecessor AND r.proposal=n.proposal
+ JOIN books b ON b.revision=r.id
+ WHERE n.id=$1 AND p.dept=$2 AND ($3='SECRETARY' OR ($3='DIRECTOR' AND
+ EXISTS (SELECT FROM review_cases c WHERE c.revision=r.id AND c.book_hash=b.hash)))`,
+      [currentRevision, user.dept, user.role],
+    )
+  ).rows[0];
+  if (!expectedHash) return old ?? null;
+  check(
+    old && old.hash === expectedHash,
+    403,
+    "Versi pembanding tidak tersedia.",
+  );
+  const book = (
+    await db.query<Book>(
+      "SELECT pdf,hash,pages,manifest FROM books WHERE revision=$1 AND hash=$2",
+      [old.revision, expectedHash],
+    )
+  ).rows[0];
+  valid(book);
+  await verifyBook(
+    book,
+    await inputs(db, old.revision, old.channel, old.revision_no),
+  );
+  return book;
 }
 
 export async function preview(db: DB, user: Actor, id: string, input: unknown) {
   const { revision } = z.strictObject({ revision: uuid }).parse(input);
   const { book } = await resolveBook(db, user, id, revision, true);
-  await db.query(
+  const first = await db.query(
     "INSERT INTO book_access(revision,actor,book_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
     [revision, user.id, book.hash],
   );
+  if (first.rowCount && user.role === "DIRECTOR")
+    await db.query(
+      "INSERT INTO review_events(revision,actor,role,event,payload) VALUES($1,$2,'DIRECTOR','BOOK_OPENED',$3)",
+      [revision, user.id, { bookHash: book.hash }],
+    );
   return book;
 }
 

@@ -1,10 +1,15 @@
+import { recordTemplate, templateId } from "./template-use.ts";
+import { activeTools, playbook, signing } from "./tool-policy.ts";
+import { expire, openCount } from "./questions.ts";
+import { validInk, type Evidence } from "./review-tools.ts";
 import { anchor, lineAnchor } from "./highlights.ts";
 import { plan } from "./policy.ts";
 import { z } from "zod";
 import { activeRules, applyRules } from "./sop.ts";
 import { type DB, digest, standalone } from "./db.ts";
 import { type Actor, check, uuid, assignment } from "./intake.ts";
-import { resolveBook } from "./book.ts";
+import { reviewSettings } from "./v2-settings.ts";
+import { previousBook, resolveBook } from "./book.ts";
 import { analyze, answer, raster } from "./assistance.ts";
 import { inspect } from "./fixtures.ts";
 
@@ -25,6 +30,12 @@ const mark = z.strictObject({
 const command = z.discriminatedUnion("action", [
   z.strictObject({ ...base, action: z.enum(["OPEN", "FINAL", "RETRY_STAMP"]) }),
   z.strictObject({ ...base, action: z.literal("PAGE"), page }),
+  z.strictObject({
+    ...base,
+    action: z.literal("ORIGINAL_PAGE"),
+    page,
+    previousHash: base.bookHash,
+  }),
   z.strictObject({ ...confirm, action: z.enum(["RECEIVED", "PRINTED"]) }),
   z.strictObject({
     ...confirm,
@@ -49,6 +60,17 @@ const command = z.discriminatedUnion("action", [
   z.strictObject({
     ...confirm,
     action: z.literal("DECIDE"),
+    template: templateId,
+    signingVersion: z.string().max(20).optional(),
+    ink: z
+      .array(
+        z
+          .array(z.tuple([unit, unit]))
+          .min(2)
+          .max(400),
+      )
+      .max(16)
+      .optional(),
     policyVersion: z.string().max(64).optional(),
     version: z.int().nonnegative(),
     method: z.enum(["PAPER", "ELECTRONIC"]),
@@ -88,13 +110,14 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
     verified ||
       (user.role === "SECRETARY" &&
         !p.forwarded &&
-        ["OPEN", "PAGE", "SAVE", "ASK"].includes(cmd.action)),
+        ["OPEN", "PAGE", "ORIGINAL_PAGE", "SAVE", "ASK"].includes(cmd.action)),
     409,
     "Verifikasi buku terlebih dahulu.",
   );
   const data = (
     await db.query(
       `SELECT r.predecessor,c.secretary,c.ai_status,c.manifest_hash,c.forwarded_at,
+ EXISTS(SELECT FROM review_events e WHERE e.revision=r.id AND e.event='DECIDED' AND e.payload->>'signed'='true') signed,
  d.id,d.actor,d.outcome,d.method,d.reason,d.scan_hash,d.decided_at,
  a.token,a.hash final_hash,v.revoked_at,v.reason revocation_reason,
  EXISTS(SELECT FROM simulated_ack WHERE revision=r.id) simulated
@@ -121,6 +144,20 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
       "INSERT INTO review_events(revision,actor,role,event,payload) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
       [revision, user.id, user.role, event, payload],
     );
+  if (cmd.action === "ORIGINAL_PAGE") {
+    check((await reviewSettings(db, user)).flags.workspace);
+    const old = await previousBook(db, user, revision, cmd.previousHash);
+    check(cmd.page <= old.pages, 400, "Halaman tidak tersedia");
+    await log("ORIGINAL_PAGE", {
+      page: cmd.page,
+      previousHash: old.hash,
+      bookHash,
+    });
+    return {
+      kind: "png" as const,
+      bytes: await raster(old.pdf, cmd.page, 1800),
+    };
+  }
   if (cmd.action === "PAGE") {
     check(cmd.page <= book.pages, 400, "Halaman tidak tersedia");
     return {
@@ -196,7 +233,12 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
   const policyVersion = (rules: { id: string; version: number }[]) =>
     digest(JSON.stringify(rules.map((r) => [r.id, r.version])));
   const analysis = async () => {
-    const ai = await analyze(db, { revision, ...book }, data.predecessor);
+    // A previous PDF and the text extracted from it share the same access rule.
+    const predecessor =
+      director && data.predecessor
+        ? ((await previousBook(db, user, revision))?.revision ?? null)
+        : data.predecessor;
+    const ai = await analyze(db, { revision, ...book }, predecessor);
     if (!standalone) return ai;
     const rules = await activeRules(db, p.dept, p.category);
     return { ...applyRules(ai, rules), policyVersion: policyVersion(rules) };
@@ -218,6 +260,39 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
   switch (cmd.action) {
     case "OPEN": {
       const ai = secretary || director ? await analysis() : null;
+      const v2 = await reviewSettings(db, user);
+      const tools = ai ? await activeTools(db, user) : null;
+      const policy =
+        tools && director && editable
+          ? await signing(db, user, revision, bookHash, tools)
+          : null;
+      const checks =
+        tools && ai
+          ? await playbook(
+              db,
+              user,
+              revision,
+              bookHash,
+              tools,
+              p.category,
+              p.files.map((f: { filename: string }) => f.filename),
+              ai,
+              !!data.id,
+            )
+          : null;
+      const questions =
+        tools && director && editable && tools.settings.questions
+          ? {
+              template: tools.settings.template,
+              maxOpen: tools.settings.maxOpen,
+              files: tools.settings.files,
+              hours: tools.settings.hours,
+            }
+          : null;
+      const original =
+        v2.flags.workspace && data.predecessor
+          ? await previousBook(db, user, revision)
+          : null;
       // A saved highlight owns its location, even after a reviewer deletes it.
       // Only consult layers this viewer can see, never another Secretary's draft.
       if (ai?.suggestions.length && visible.length) {
@@ -242,6 +317,13 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
       ).rows;
       if (ai)
         await log("ANALYSIS", {
+          settingsVersion: v2.version,
+          playbookVersion: checks?.version,
+          playbookFindings: checks?.findings.map((f) => ({
+            rule: f.rule,
+            warning: f.warning,
+            page: f.line?.page,
+          })),
           model: ai.model,
           status: ai.status,
           bookHash,
@@ -254,6 +336,13 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
           })),
         });
       return json({
+        signing: policy,
+        checks,
+        questions,
+        threadCount: p.clarification_count,
+        openCount: p.clarification_count ? await openCount(db, revision) : 0,
+        original,
+        v2,
         verified,
         data,
         actions,
@@ -277,7 +366,14 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
     case "ASK": {
       check(secretary || director);
       const ai = await analysis();
-      const response = await answer(db, user.dept, ai, cmd.question, cmd.page);
+      const response = await answer(
+        db,
+        user.dept,
+        ai,
+        cmd.question,
+        cmd.page,
+        (await reviewSettings(db, user)).flags.prompts,
+      );
       await log("ASK", {
         model: ai.model,
         bookHash,
@@ -364,6 +460,40 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
         409,
         "Periksa metode dan bukti cetak.",
       );
+      let evidence: Evidence | undefined;
+      if (director && cmd.outcome === "APPROVED") {
+        const policy = await signing(
+          db,
+          user,
+          revision,
+          bookHash,
+          await activeTools(db, user),
+        );
+        check(
+          cmd.signingVersion === policy?.version,
+          409,
+          "Periksa kembali pengaturan tanda tangan dengan membuka ulang buku.",
+        );
+        if (policy) {
+          const ink = cmd.ink ?? [];
+          check(
+            !ink.length || (policy.seal.pad && validInk(ink)),
+            422,
+            "Tanda tangan tidak valid.",
+          );
+          check(
+            !policy.seal.required || validInk(ink),
+            422,
+            "Tanda tangan keputusan wajib diisi.",
+          );
+          evidence = { ...policy, ink };
+        } else check(!cmd.ink, 400, "Pad tidak aktif.");
+      } else
+        check(
+          !cmd.ink && !cmd.signingVersion,
+          400,
+          "Tanda tangan hanya untuk persetujuan elektronik.",
+        );
       let scan: Buffer | undefined;
       if (cmd.scan) {
         scan = Buffer.from(cmd.scan, "base64");
@@ -390,18 +520,29 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
           scan ? digest(scan) : null,
         ],
       );
+      await recordTemplate(
+        db,
+        user,
+        revision,
+        cmd.outcome,
+        cmd.template,
+        cmd.reason,
+      );
       await plan(db, revision);
       await db.query(
         "INSERT INTO secretary_alerts(revision,secretary) VALUES($1,$2)",
         [revision, data.secretary],
       );
       await log("DECIDED", {
+        evidence,
+        signed: !!evidence?.ink.length,
         version,
         method: cmd.method,
         outcome: cmd.outcome,
         policyVersion: cmd.policyVersion,
         bookHash,
       });
+      await expire(db, user, revision);
       if (cmd.outcome === "APPROVED") {
         await db.query("INSERT INTO stamp_jobs(revision) VALUES($1)", [
           revision,

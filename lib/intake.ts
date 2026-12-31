@@ -1,3 +1,4 @@
+import { recordTemplate, templateId } from "./template-use.ts";
 import { z } from "zod";
 import { standalone, type DB, digest } from "./db.ts";
 import { type Upload, inspect, documentPages } from "./fixtures.ts";
@@ -612,17 +613,23 @@ export async function requestCorrection(
   input: unknown,
 ) {
   check(user.role === "SECRETARY");
-  const { revision, reason } = z
-    .strictObject({ revision: uuid, reason: z.string().trim().min(1).max(500) })
+  const { revision, reason, template } = z
+    .strictObject({
+      revision: uuid,
+      template: templateId,
+      reason: z.string().trim().min(1).max(500),
+    })
     .parse(input);
   const h = await current(db, user, id, revision);
   check(!h.forwarded, 409, "Buku sudah diteruskan");
   check(h.channel === "MANUAL", 409, "Koreksi sumber memerlukan rekonsiliasi");
   await recordReceipt(db, user, revision);
-  await db.query(
+  const inserted = await db.query(
     "INSERT INTO correction_requests(revision,actor,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
     [revision, user.id, reason],
   );
+  if (inserted.rowCount)
+    await recordTemplate(db, user, revision, "CORRECTION", template, reason);
   const result = await detail(db, user, id);
   check(
     result.reason === reason && result.requester === user.id,
@@ -640,7 +647,9 @@ const scoped = standalone
 const params = (user: Actor) => [user.dept, user.role, user.id];
 const reviewer =
   "($2 IN ('SECRETARY','DIRECTOR','RECORDER','CONTROL','ADMIN'))";
-const visibleResult = `(rs.completed_at IS NOT NULL AND (($2='PIC' AND rs.recipient_pic=$3) OR ($2='MANAGER' AND rs.recipient_manager=$3))
+const visibleResult = `(rs.completed_at IS NOT NULL
+ AND (p.channel='MANUAL' OR EXISTS(SELECT FROM callback_acks ack WHERE ack.revision=rs.revision AND ack.event_id=rs.event_id))
+ AND (($2='PIC' AND rs.recipient_pic=$3) OR ($2='MANAGER' AND rs.recipient_manager=$3))
  AND pic.manager=mgr.id AND pic.dept=p.dept AND mgr.dept=p.dept AND pic.active AND mgr.active AND pic.role='PIC' AND mgr.role='MANAGER')`;
 export async function inbox(db: DB, user: Actor, id?: string) {
   const result = await db.query(
@@ -655,6 +664,10 @@ export async function inbox(db: DB, user: Actor, id?: string) {
  CASE WHEN ${reviewer} OR ${visibleResult} THEN CASE WHEN rv.revision IS NOT NULL THEN 'REVOKED' ELSE dd.outcome END END outcome,
  CASE WHEN $2='SECRETARY' THEN al.secretary=$3 AND rs.released_at IS NULL AND rv.revision IS NULL END alerted,pic.name owner, mgr.name manager_name,u.name sender,
  (c.revision IS NULL AND EXISTS(SELECT FROM audit WHERE revision=r.id AND event='VERIFIED')) verified,
+ (SELECT count(*)::int FROM (
+   SELECT DISTINCT ON(e.payload->>'id') e.payload q FROM review_events e WHERE e.revision=r.id AND e.event='CLARIFICATION'
+   ORDER BY e.payload->>'id',e.id DESC) latest
+   WHERE $2 IN ('DIRECTOR','SECRETARY') OR ($2 IN ('PIC','MANAGER') AND q#>>'{route,recipient}'=$3)) clarification_count,
  (SELECT count(*)::int FROM files WHERE revision=r.id) file_count
  FROM proposals p JOIN LATERAL (SELECT * FROM revisions WHERE proposal=p.id ORDER BY revision_no DESC,snapshot_no DESC LIMIT 1) r ON true
  LEFT JOIN review_cases rc ON rc.revision=r.id LEFT JOIN director_decisions dd ON dd.revision=r.id

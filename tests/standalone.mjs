@@ -1,4 +1,5 @@
 // Run only against the isolated web container created by deploy/standalone/test.
+import { toolDefaults, emptyRule } from "../lib/review-tools.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
@@ -132,6 +133,160 @@ await call("admin", pic, undefined, 403);
 console.log(
   "Account activation, TOTP, replay protection and role checks passed",
 );
+{
+  const global = {
+    scope: "*",
+    theme: "Indigo",
+    behavior: "DEFAULT",
+    version: "0",
+    reason: "Uji tema",
+  };
+  const publish = (rule, status = 200) =>
+    call("theme-settings", "ADMIN", rule, status);
+  await call("theme-settings", sec, undefined, 403);
+  await call("theme-settings", pic, global, 403);
+  await publish({ ...global, theme: "Custom" }, 400);
+  await publish({ ...global, scope: "DAT" }, 400);
+  await publish({ ...global, reason: " " }, 400);
+  await call("preferences", sec, { theme: "Ocean", accent: "teal" });
+  const saved = await publish(global);
+  assert.equal(saved.preferences.settings.theme, "Indigo");
+  assert.equal(
+    (await call("inbox", other)).preferences.settings.theme,
+    "Indigo",
+  );
+  assert.equal((await call("preferences", sec)).settings.theme, "Ocean");
+  await publish(global, 409);
+  const local = { ...global, scope: tag, theme: "Marina", behavior: "LOCK" };
+  const locked = await publish(local);
+  assert.equal(locked.history[0].actor, "ADMIN");
+  assert.equal((await call("preferences", sec)).settings.theme, "Marina");
+  assert.equal((await call("preferences", other)).settings.theme, "Indigo");
+  await call("preferences", sec, { theme: null }, 403);
+  await call("preferences", sec, { accent: "amber" }, 403);
+  assert.equal(
+    (await call("preferences", sec, { motion: "reduced" })).settings.accent,
+    "auto",
+  );
+  await publish({
+    ...local,
+    version: locked.history[0].version,
+    behavior: "INHERIT",
+  });
+  assert.equal((await call("preferences", sec)).settings.theme, "Ocean");
+  assert.equal(
+    (await call("preferences", sec, { theme: null })).settings.theme,
+    "Indigo",
+  );
+  const reset = await publish({
+    ...global,
+    version: saved.history[0].version,
+    behavior: "INHERIT",
+  });
+  assert.equal(reset.preferences.settings.theme, "Corporate");
+  assert.equal((await call("preferences", sec)).settings.accent, "teal");
+  console.log(
+    "Theme defaults, department locks, conflict handling and restoration passed",
+  );
+}
+const v2 = {
+  scope: tag + ":SECRETARY",
+  version: "0",
+  reason: "Uji ruang kerja",
+  flags: {
+    workspace: true,
+    assistant: true,
+    table: true,
+    filters: true,
+    navigation: true,
+    prompts: true,
+  },
+};
+await call("review-settings", sec, v2, 403);
+await call("review-settings", director, undefined, 403);
+await call("review-settings", "ADMIN", { ...v2, scope: "*:ADMIN" }, 400);
+await call(
+  "review-settings",
+  "ADMIN",
+  { ...v2, flags: { ...v2.flags, table: false, navigation: false } },
+  400,
+);
+const savedSettings = await call("review-settings", "ADMIN", v2);
+assert.equal(savedSettings.current[0].scope, v2.scope);
+assert.equal(savedSettings.current[0].flags.queue, false);
+assert.equal((await call("inbox", sec)).worklist, undefined);
+await call("review-settings", "ADMIN", v2, 409);
+const inherited = await call("review-settings", "ADMIN", {
+  ...v2,
+  version: savedSettings.current[0].version,
+  inherit: true,
+});
+assert.ok(inherited.current[0].inherit);
+assert.equal(inherited.history.length, 2);
+const queueSettings = await call("review-settings", "ADMIN", {
+  ...v2,
+  version: inherited.current[0].version,
+  flags: {
+    ...v2.flags,
+    queue: true,
+    sla: true,
+    tracking: true,
+    templates: true,
+  },
+});
+const queueView = (await call("inbox", sec)).worklist;
+assert.equal(queueView.sla, true);
+assert.equal(queueView.templates, true);
+assert.equal(queueView.tracking, true);
+assert.deepEqual(queueView.personal.views, []);
+assert.equal((await call("inbox", other)).worklist, undefined);
+assert.equal((await call("inbox", director)).worklist, undefined);
+const keys = {
+  actor: sec,
+  dept: tag,
+  role: "SECRETARY",
+  action: "SHORTCUTS",
+  version: 0,
+  enabled: true,
+};
+await call("inbox/views", pic, keys, 403);
+assert.equal((await call("inbox/views", sec, keys)).shortcuts, true);
+assert.equal((await call("inbox", sec)).worklist.personal.shortcuts, true);
+await call("review-settings", "ADMIN", {
+  ...v2,
+  version: queueSettings.current[0].version,
+  inherit: true,
+});
+assert.equal((await call("inbox", sec)).worklist, undefined);
+console.log(
+  "V2 inbox flags, account isolation and keyboard preferences passed",
+);
+console.log(
+  "V2 settings, admin permissions, version conflict and inheritance passed",
+);
+const candidateTools = {
+  action: "PREVIEW",
+  version: "0",
+  settings: {
+    ...toolDefaults,
+    playbook: true,
+    rules: [{ ...emptyRule, dept: tag, limit: 10000000 }],
+  },
+  reason: "Uji Playbook",
+};
+await call("review-tools", director, candidateTools, 403);
+const simulated = await call("review-tools", "ADMIN", candidateTools);
+assert.equal(simulated.preview.findings[0].warning, true);
+const applied = await call("review-tools", "ADMIN", {
+  ...candidateTools,
+  key: simulated.preview.key,
+  action: "PUBLISH",
+});
+assert.equal(applied.history.length, 1);
+await call("review-tools", "ADMIN", candidateTools, 409);
+console.log(
+  "Playbook preview, publication, version conflict and admin permissions passed",
+);
 const profile = {
   id: "CUSTOM",
   name: "Custom",
@@ -209,6 +364,18 @@ const pdf = await doc.save(),
   jpg = await image.jpeg().toBuffer(),
   png = await image.png().toBuffer();
 const quarantine = process.argv[2] === "--expect-quarantine";
+const services = await call("integration-status", "ADMIN");
+assert.equal(services.mode, "standalone");
+assert.equal(services.externalDelivery, false);
+assert.equal(services.ocr, true);
+assert.equal(services.scanner, quarantine ? "outdated" : "ready");
+assert.deepEqual(services.mail, { waiting: 0, failed: 0 });
+await call("integration-status", sec, undefined, 403);
+await call("notices", "ADMIN", undefined, 403);
+assert.deepEqual(await call("notices", sec), []);
+console.log(
+  "Local service status, OCR probe, scanner readiness and notice permissions passed",
+);
 async function draft(bad, number) {
   const id = randomUUID(),
     form = new FormData();

@@ -16,6 +16,26 @@ function screenSteps(hint: string) {
       "Buka Kotak masuk untuk melihat proposal sesuai peran. Pilih baris proposal untuk membaca rinciannya.",
     ],
     [
+      "main [data-guide=notices]",
+      "Pratinjau notifikasi",
+      "Pilih WhatsApp atau Email untuk melihat contoh pesan bagi akun Anda. Klik Buka di DAT untuk membaca proposal. Pratinjau tidak mengirim pesan atau mencatat keputusan.",
+    ],
+    [
+      "main [data-guide=v2], main [data-section='Settings Center']",
+      "Periksa layanan DAT",
+      "Buka pengaturan ini lalu pilih Integrasi. Klik Periksa lagi untuk memeriksa OCR, pemindai dan antrean. Buka Contoh kartu notifikasi untuk mencoba pesan fiktif.",
+    ],
+    [
+      "main [data-section='Tema aplikasi']",
+      "Tema aplikasi",
+      "Pilih seluruh aplikasi atau satu departemen. Coba tema, tentukan apakah pengguna boleh menggantinya, isi alasan lalu klik Simpan tema.",
+    ],
+    [
+      "nav [aria-label=Tampilan]",
+      "Tampilan pribadi",
+      "Buka Tampilan untuk mencoba tema dan kecerahan. Klik Simpan tampilan untuk menyimpan pilihan atau tutup untuk membatalkan.",
+    ],
+    [
       "main [data-guide=new]",
       "Mulai unggah manual",
       "Klik Proposal baru, isi data pengajuan dan referensi persetujuan awal, lalu klik Pilih berkas. Panduan Unggah manual menyediakan contoh lengkap.",
@@ -39,6 +59,11 @@ function screenSteps(hint: string) {
       "main select[aria-label='Jalur masuk']",
       "Filter jalur masuk",
       "Pilihan Manual menampilkan pengajuan yang sudah diunggah melalui DAT. Untuk mencoba kiriman aplikasi pusat, buka Panduan dan pilih CORE · Simulasi.",
+    ],
+    [
+      "main [data-guide=queue]",
+      "Pantau antrean",
+      "Pilih tahap atau tenggat yang ingin diperiksa. Jika favorit aktif, beri nama pada kombinasi filter dan klik Simpan favorit. Pintasan keyboard bisa diaktifkan di sini.",
     ],
     [
       "main .tools button[aria-label='Muat ulang']",

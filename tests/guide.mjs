@@ -55,11 +55,26 @@ try {
     const page = await browser.newPage({ viewport: { width, height } });
     page.setDefaultTimeout(5000);
     const errors = [];
+    let expectSettingsSave = false,
+      expectThemeSave = false;
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/api/**", (route) => {
       const path = new URL(route.request().url()).pathname;
-      if (route.request().method() !== "GET")
-        errors.push("Unexpected write " + path);
+      if (route.request().method() !== "GET") {
+        if (
+          expectSettingsSave &&
+          path === "/api/review-settings" &&
+          route.request().method() === "POST"
+        )
+          expectSettingsSave = false;
+        else if (
+          expectThemeSave &&
+          path === "/api/theme-settings" &&
+          route.request().method() === "POST"
+        )
+          expectThemeSave = false;
+        else errors.push("Unexpected write " + path);
+      }
       if (path === "/api/inbox")
         return route.fulfill({
           json: {
@@ -91,9 +106,70 @@ try {
             },
           },
         });
+      if (role === "ADMIN" && path === "/api/integration-status")
+        return route.fulfill({
+          json: {
+            mode: "standalone",
+            externalDelivery: false,
+            checkedAt: new Date().toISOString(),
+            ocr: true,
+            scanner: "outdated",
+            mail: { waiting: 1, failed: 1 },
+          },
+        });
+      if (role === "ADMIN" && path === "/api/theme-settings") {
+        const change = route.request().postDataJSON();
+        if (change)
+          assert.deepEqual(change, {
+            theme: "Marina",
+            behavior: "LOCK",
+            scope: "COMM",
+            reason: "Uji identitas",
+            version: "0",
+          });
+        const rows = change
+          ? [
+              {
+                ...change,
+                at: new Date().toISOString(),
+                actor: "ADMIN",
+                version: "1",
+              },
+            ]
+          : [];
+        return route.fulfill({
+          json: {
+            current: rows,
+            history: rows,
+            preferences: {
+              settings: { theme: "Corporate", accent: "auto", mode },
+              locks: {},
+            },
+          },
+        });
+      }
+      if (role === "ADMIN" && path === "/api/review-settings") {
+        const change = route.request().postDataJSON();
+        const rows = change
+          ? [
+              {
+                ...change,
+                at: new Date().toISOString(),
+                actor: "ADMIN",
+                version: "1",
+              },
+            ]
+          : [];
+        return route.fulfill({ json: { current: rows, history: rows } });
+      }
       if (role === "ADMIN" && path === "/api/admin")
         return route.fulfill({
-          json: { users: [], departments: [], history: [], messages: [] },
+          json: {
+            users: [],
+            departments: [{ id: "COMM", name: "Komersial" }],
+            history: [],
+            messages: [],
+          },
         });
       errors.push(path);
       return route.abort();
@@ -226,6 +302,55 @@ try {
       await click("Selesai");
       await page.getByRole("dialog").waitFor({ state: "hidden" });
       console.log(width, role, path, visited.length);
+    }
+    if (role === "ADMIN") {
+      await click("Tema aplikasi");
+      await button("Indigo").waitFor();
+      await page.getByLabel("Terapkan untuk").selectOption("COMM");
+      await click("Orchid");
+      await page.locator("html[data-theme=Orchid]").waitFor();
+      await click("Batal");
+      await page.locator("html[data-theme=Corporate]").waitFor();
+      await click("Marina");
+      await page.getByLabel("Kebijakan tema").selectOption("LOCK");
+      assert.ok(await button("Simpan tema").isDisabled());
+      await page.getByLabel("Alasan perubahan").fill("Uji identitas");
+      for (const w of [1366, 390, 768]) {
+        await page.setViewportSize({ width: w, height });
+        await page.locator(".theme-heading").scrollIntoViewIfNeeded();
+        await shot("themes-" + w);
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+      }
+      expectThemeSave = true;
+      await click("Simpan tema");
+      await page.getByText(/Tema tersimpan/).waitFor();
+      await page.locator("html[data-theme=Corporate]").waitFor();
+      await page.getByText(/Tema aktif · Marina · Dikunci/).waitFor();
+      await click("Settings Center");
+      await page.locator(".v2-center select").first().selectOption("COMM");
+      await page.locator(".v2-center select").last().selectOption("DIRECTOR");
+      await click("Aktifkan semua");
+      assert.ok(await button("Simpan pengaturan").isDisabled());
+      await page.getByLabel("Alasan perubahan").fill("Uji tampilan");
+      expectSettingsSave = true;
+      await click("Simpan pengaturan");
+      await page.getByText(/Pengaturan tersimpan/).waitFor();
+      await page.getByText(/Berlaku · COMM · Direktur/).waitFor();
+      await shot("settings-admin");
+      await click("Integrasi");
+      await page.getByText(/Unggahan masuk karantina/).waitFor();
+      await page.getByText("1 menunggu · 1 perlu diperiksa").waitFor();
+      await shot("integration-admin");
+      await click("Tampilan");
+      await click("Ikuti pengaturan induk");
+      assert.equal(
+        await page.getByRole("switch", { checked: true }).count(),
+        0,
+      );
     }
     if (assigned) {
       await click("Proposal baru");

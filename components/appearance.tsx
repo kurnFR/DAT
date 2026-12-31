@@ -5,14 +5,55 @@ import { type Appearance, type Preferences } from "../lib/appearance";
 import { api, errorText } from "../lib/client";
 import { Sheet } from "./ui/dialog";
 
-const themes = [
-  "Corporate",
-  "Midnight",
-  "Ocean",
-  "Emerald",
-  "Violet",
-  "Minimal",
-] as const;
+import { themes, type Theme } from "../lib/themes";
+
+const captions: Record<Theme, string> = {
+  Indigo: "Kartu terpisah dan tabel bergaris",
+  Marina: "Navigasi biru laut dan aksen toska",
+  Orchid: "Menu atas dan kartu bergradasi",
+  Corporate: "Biru bisnis",
+  Midnight: "Biru malam",
+  Ocean: "Biru samudra",
+  Emerald: "Hijau zamrud",
+  Violet: "Ungu klasik",
+  Minimal: "Abu monokrom",
+};
+export function Gallery({
+  value,
+  choose,
+}: {
+  value: Theme;
+  choose: (t: Theme) => void;
+}) {
+  return (
+    <div className="theme-gallery">
+      {themes.map((t) => (
+        <button
+          key={t}
+          type="button"
+          aria-label={t}
+          title={captions[t]}
+          data-theme={t}
+          aria-pressed={t === value}
+          onClick={() => choose(t)}
+        >
+          <i className="theme-mini" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </i>
+          <strong>
+            {t}
+            {t === value && <Check />}
+          </strong>
+          <small>{captions[t]}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
 const options = {
   mode: [
     "Kecerahan",
@@ -49,32 +90,45 @@ export function useAppearance(value?: Appearance) {
 }
 export function AppearancePanel({
   initial,
+  preview,
   save,
   close,
 }: {
   initial: Preferences;
+  preview: (settings?: Appearance) => void;
   save: (v: Preferences) => void;
   close: () => void;
 }) {
   const [value, set] = useState(initial.settings),
     [busy, lock] = useState(false),
     [error, fail] = useState("");
+  const [personal, setPersonal] = useState(!!initial.personalTheme);
+  useEffect(() => {
+    preview(value);
+    return () => preview(undefined);
+  }, [value, preview]);
   const frozen = (key: keyof Appearance) => Object.hasOwn(initial.locks, key);
   return (
     <Sheet title="Tampilan" subtitle="Preferensi akun" close={close}>
+      <p className="hint">
+        Pratinjau langsung. Tutup tanpa menyimpan untuk kembali ke tampilan
+        sebelumnya.
+      </p>
       <form
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault();
           lock(true);
           try {
-            const diff = Object.fromEntries(
+            const diff: Record<string, string | null> = Object.fromEntries(
               Object.entries(value).filter(
                 ([k, v]) =>
                   !frozen(k as keyof Appearance) &&
                   v !== initial.settings[k as keyof Appearance],
               ),
             );
+            if (!frozen("theme") && personal !== !!initial.personalTheme)
+              diff.theme = personal ? value.theme : null;
             save(await api<Preferences>("preferences", diff));
           } catch (err) {
             fail(errorText(err));
@@ -85,21 +139,26 @@ export function AppearancePanel({
       >
         <fieldset disabled={frozen("theme")}>
           <legend>Tema {frozen("theme") && " · Dikunci"}</legend>
-          <div className="skins">
-            {themes.map((t) => (
-              <button
-                type="button"
-                key={t}
-                data-theme={t}
-                aria-pressed={value.theme === t}
-                onClick={() => set({ ...value, theme: t })}
-              >
-                <span />
-                {t}
-                {value.theme === t && <Check />}
-              </button>
-            ))}
-          </div>
+          <Gallery
+            value={value.theme}
+            choose={(theme) => {
+              set({ ...value, theme });
+              setPersonal(true);
+            }}
+          />
+          {!frozen("theme") && initial.defaultTheme && (
+            <button
+              type="button"
+              className="secondary w-full mt-3"
+              disabled={!personal}
+              onClick={() => {
+                set({ ...value, theme: initial.defaultTheme! });
+                setPersonal(false);
+              }}
+            >
+              Ikuti bawaan · {initial.defaultTheme}
+            </button>
+          )}
         </fieldset>
         {(Object.keys(options) as (keyof typeof options)[]).map((key) => {
           const [title, values] = options[key];

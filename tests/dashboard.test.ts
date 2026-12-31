@@ -251,8 +251,12 @@ test("05C SSE rechecks grants, skips rollback, deduplicates reconnect and isolat
 });
 test("05D saved presentation, per-department locks, explicit reporting deny and mandatory observer MFA", async () => {
   const who = await login("AUDITOR-B", true);
+  assert.equal((await req("theme-settings", who)).status, 403);
   for (const theme of [
     "Corporate",
+    "Indigo",
+    "Marina",
+    "Orchid",
     "Midnight",
     "Ocean",
     "Emerald",

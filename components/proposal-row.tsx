@@ -19,9 +19,11 @@ export function NewProposal({ onClick }: { onClick?: () => void }) {
 
 export function ProposalRow({
   item: i,
+  meta,
   open,
 }: {
   item: Item;
+  meta?: React.ReactNode;
   open?: (id: string) => void;
 }) {
   return (
@@ -39,6 +41,7 @@ export function ProposalRow({
           <small>
             {label(i)} · R{i.revision_no} · {i.number}
           </small>
+          {meta}
         </span>
       </span>
       <span className="row source">
@@ -49,6 +52,11 @@ export function ProposalRow({
       <span className="time">{date(i.created_at)}</span>
       <span className="row-status">
         <Status done={i.verified} correcting={!!i.reason} item={i} />
+        {!!i.clarification_count && (
+          <small className="thread-badge">
+            Klarifikasi · {i.clarification_count}
+          </small>
+        )}
         {i.failed && <small className="failure">Pengiriman tertunda</small>}
       </span>
       <ChevronRight className="go" />

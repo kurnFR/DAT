@@ -1,4 +1,6 @@
 "use client";
+import { ReasonPicker } from "./reason-picker";
+import { incomplete } from "../lib/reasons";
 import { useState } from "react";
 import { Bell, CircleCheck, Download, Send, Pause, Play } from "lucide-react";
 import { api, date, errorText, type Detail } from "../lib/client";
@@ -42,6 +44,7 @@ export function Distribution({
   resubmit?: () => void;
   finish: (s: string) => void;
 }) {
+  const [template, selectTemplate] = useState<string>();
   const [prompt, set] = useState<Prompt>(),
     [reason, edit] = useState(""),
     [error, fail] = useState(""),
@@ -59,6 +62,7 @@ export function Distribution({
     set({ action, commandId: crypto.randomUUID(), revision, job });
     fail("");
     edit("");
+    selectTemplate(undefined);
   }
   async function confirm() {
     if (!prompt || busy) return;
@@ -75,6 +79,7 @@ export function Distribution({
       await api("proposals/" + item.id + "/release", {
         ...prompt,
         ...extra,
+        template,
         reason,
         confirmed: true,
       });
@@ -265,6 +270,23 @@ export function Distribution({
               berlaku.
             </p>
           )}
+          {prompt.action === "RELEASE" && pending && !approved && (
+            <ReasonPicker
+              item={item}
+              purpose={
+                item.outcome === "REJECTED"
+                  ? "RELEASE_REJECTED"
+                  : "RELEASE_REVISION_REQUIRED"
+              }
+              hasText={!!reason}
+              selected={template}
+              disabled={busy}
+              apply={(text, id) => {
+                edit(text);
+                selectTemplate(id);
+              }}
+            />
+          )}
           <label>
             {prompt.action === "RELEASE"
               ? "Alasan untuk penerima"
@@ -274,14 +296,21 @@ export function Distribution({
               maxLength={500}
               value={reason}
               disabled={busy}
-              onChange={(e) => edit(e.target.value)}
+              onChange={(e) => {
+                edit(e.target.value);
+                if (!e.target.value.trim()) selectTemplate(undefined);
+              }}
             />
           </label>
           {error && <p role="alert">{error}</p>}
           <div className="row flex-wrap">
             <button
               className="primary"
-              disabled={busy || (required && !reason.trim())}
+              disabled={
+                busy ||
+                (!!template && incomplete(reason)) ||
+                (required && !reason.trim())
+              }
               onClick={confirm}
             >
               Konfirmasi{" "}

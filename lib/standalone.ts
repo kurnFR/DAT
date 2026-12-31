@@ -197,7 +197,9 @@ export async function administer(db: DB, user: Actor, raw?: unknown) {
     ).rows;
     const history = (
       await db.query(
-        "SELECT administrator,action,target,occurred_at FROM account_changes ORDER BY id DESC LIMIT 30",
+        `SELECT administrator, CASE WHEN action LIKE 'V2:%' THEN 'REVIEW_V2' WHEN action LIKE 'THEME:%' THEN 'THEME' ELSE action END action,
+          CASE WHEN action LIKE 'THEME:%' THEN substring(action from 7)||' · v'||id WHEN action='REVIEW_TOOLS' THEN 'v'||id WHEN action LIKE 'V2:%' THEN substring(action from 4)||' · v'||id ELSE target END target,
+          occurred_at FROM account_changes ORDER BY id DESC LIMIT 30`,
       )
     ).rows;
     const messages = (

@@ -307,6 +307,24 @@ test("04D DAT, source, shared and disabled delivery. Opt-in, retries and withdra
     assert.equal(jobs.length, source === "DISABLED" ? 0 : 2);
     if (!jobs.length) continue;
     assert.equal(jobs[0].owner, source);
+    process.env.DAT_WA_PAUSED = "1";
+    try {
+      assert.equal(
+        (await req("integration-status", sec)).value.whatsappPaused,
+        true,
+      );
+      assert.equal(await deliver(jobs[0].id), "PAUSED");
+      assert.equal(
+        (
+          await query("SELECT state FROM delivery_status WHERE id=$1", [
+            jobs[0].id,
+          ])
+        )[0].state,
+        "PENDING",
+      );
+    } finally {
+      delete process.env.DAT_WA_PAUSED;
+    }
     assert.equal(await deliver(jobs[0].id, "PROVIDER_DOWN"), "RETRY");
     const failures = async (who: string) =>
       (await req("dashboard", who)).value.rows.find(

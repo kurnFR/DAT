@@ -1,4 +1,6 @@
 "use client";
+import { QueueBar, QueueInfo, useClock } from "../components/queue";
+import { defaults, sortInbox, type Filters } from "../lib/queue";
 import { Selection } from "../components/ui/selection";
 import { Admin } from "../components/admin";
 import { LocalLogin } from "../components/local-login";
@@ -34,6 +36,9 @@ import {
 import { Editor } from "../components/editor";
 import { EvidenceCheck } from "../components/workspace";
 import { Review } from "../components/review";
+import { NoticeButton } from "../components/integrations";
+import { SettingsCenter } from "../components/v2-settings";
+import { Sheet } from "../components/ui/dialog";
 import { GuideButton, inboxHint } from "../components/guide";
 import { NewProposal, ProposalRow } from "../components/proposal-row";
 import { DemoPicker } from "../components/demo-picker";
@@ -208,6 +213,7 @@ function Login({ reload }: { reload: () => Promise<void> }) {
 export default function Home() {
   const localMode = useStandalone();
   const picker = useDemoPicker();
+  const [showV2, setShowV2] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [lastTeam, setLastTeam] = useState("A");
   const [data, setData] = useState<State | null>(),
@@ -216,20 +222,23 @@ export default function Home() {
   const [draft, setDraft] = useState<Draft>(),
     [item, setItem] = useState<Detail>();
   const [tab, setTab] = useState("inbox"),
-    [search, setSearch] = useState(""),
-    [filter, setFilter] = useState("all"),
-    [channel, setChannel] = useState("all");
+    [filters, setFilters] = useState<Filters>(defaults);
+  const { filter, search, channel } = filters;
+  const work = data?.worklist;
+  const now = useClock(work?.sla ? work.now : undefined);
   const [busy, setBusy] = useState(false);
   const [personalize, settings] = useState(false),
     [revision, refresh] = useState(0);
-  useAppearance(data?.preferences.settings);
+  const [preview, setPreview] = useState<State["preferences"]["settings"]>();
+  useAppearance(data ? (preview ?? data.preferences.settings) : undefined);
+  const updatePreferences = (preferences: State["preferences"]) =>
+    setData((last) => (last ? { ...last, preferences } : last));
   const reset = () => {
+    setShowV2(false);
     settings(false);
     setDraft(undefined);
     setItem(undefined);
-    setSearch("");
-    setFilter("all");
-    setChannel("all");
+    setFilters(defaults);
     setTab("inbox");
     setNote("");
     setError("");
@@ -250,7 +259,23 @@ export default function Home() {
     setError("");
     try {
       const inbox = await api<State>("inbox");
-      if (epoch === sessionEpoch.current) setData(inbox);
+      if (epoch !== sessionEpoch.current) return;
+      const location = new URL(window.location.href);
+      const notice = location.searchParams.get("notice");
+      if (notice !== null) {
+        location.searchParams.delete("notice");
+        window.history.replaceState(window.history.state, "", location);
+        try {
+          if (!/^[a-f0-9]{64}$/.test(notice)) throw Error();
+          const target = await api<Detail>("notices/" + notice);
+          if (epoch !== sessionEpoch.current) return;
+          setItem(target);
+        } catch {
+          if (epoch !== sessionEpoch.current) return;
+          setError("Tautan tidak berlaku atau akses tidak tersedia.");
+        }
+      }
+      setData(inbox);
     } catch (e) {
       if (epoch !== sessionEpoch.current) return;
       endSession();
@@ -325,13 +350,18 @@ export default function Home() {
   };
   if (user.role === "ADMIN")
     return (
-      <Admin
-        logout={async () => {
-          await api("logout", {});
-          tabs.current?.postMessage("changed");
-          endSession();
-        }}
-      />
+      <>
+        {error && <p role="alert">{error}</p>}
+        <Admin
+          preview={setPreview}
+          save={updatePreferences}
+          logout={async () => {
+            await api("logout", {});
+            tabs.current?.postMessage("changed");
+            endSession();
+          }}
+        />
+      </>
     );
   const observer = ["LEAD", "AUDITOR"].includes(user.role);
   const dashboard = (observer || tab === "dashboard") && data.reporting;
@@ -359,14 +389,19 @@ export default function Home() {
   const verifyToken = new URLSearchParams(window.location.search).get("verify");
   const done = (item: (typeof items)[number]) =>
     reviewer ? !!item.outcome : item.verified;
-  const visible = items.filter(
-    (p) =>
-      (filter === "all" || done(p) === (filter === "done")) &&
-      (channel === "all" || p.channel === channel) &&
-      [p.title, p.number, p.owner, label(p)]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
+  const visible = sortInbox(
+    items.filter(
+      (p) =>
+        (filter === "all" || done(p) === (filter === "done")) &&
+        (channel === "all" || p.channel === channel) &&
+        [p.title, p.number, p.owner, label(p)]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+    ),
+    filters,
+    work,
+    now,
   );
   const verified = items.filter(done).length;
   const stats = [
@@ -485,6 +520,35 @@ export default function Home() {
                 Ganti peran
               </button>
             )}
+            {!localMode && ["DIRECTOR", "SECRETARY"].includes(user.role) && (
+              <>
+                <button
+                  data-guide="v2"
+                  className="secondary"
+                  onClick={() => setShowV2(true)}
+                >
+                  Coba V2
+                </button>
+                {showV2 && (
+                  <Sheet
+                    title="Settings Center"
+                    subtitle={"Simulasi · " + user.id}
+                    className="v2-sheet"
+                    close={() => {
+                      setShowV2(false);
+                      void reload();
+                    }}
+                  >
+                    <SettingsCenter director={user.role === "DIRECTOR"} />
+                  </Sheet>
+                )}
+              </>
+            )}
+            {!dashboard &&
+              tab === "inbox" &&
+              ["DIRECTOR", "SECRETARY", "PIC", "MANAGER"].includes(
+                user.role,
+              ) && <NoticeButton key={user.id} />}
             <GuideButton role={user.role} canUpload={edit} />
             {edit && !dashboard && (
               <NewProposal
@@ -520,7 +584,11 @@ export default function Home() {
           </p>
         )}
         {dashboard ? (
-          <Dashboard open={observer ? undefined : open} refresh={revision} />
+          <Dashboard
+            director={user.role === "DIRECTOR"}
+            open={observer ? undefined : open}
+            refresh={revision}
+          />
         ) : observer ? null : tab === "inbox" ? (
           <>
             <section className="stats" aria-label="Filter status proposal">
@@ -529,7 +597,7 @@ export default function Home() {
                   key={s.id}
                   aria-pressed={filter === s.id}
                   className={"stat " + s.id}
-                  onClick={() => setFilter(s.id)}
+                  onClick={() => setFilters({ ...filters, filter: s.id })}
                 >
                   <span>
                     <s.icon />
@@ -573,14 +641,18 @@ export default function Home() {
                     aria-label="Cari proposal"
                     placeholder="Cari judul, nomor, atau PIC"
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) =>
+                      setFilters({ ...filters, search: e.target.value })
+                    }
                   />
                 </div>
                 <div className="select">
                   <select
                     aria-label="Jalur masuk"
                     value={channel}
-                    onChange={(e) => setChannel(e.target.value)}
+                    onChange={(e) =>
+                      setFilters({ ...filters, channel: e.target.value })
+                    }
                   >
                     <option value="all">Semua jalur</option>
                     <option value="MANUAL">Manual</option>
@@ -603,6 +675,27 @@ export default function Home() {
                   <RefreshCw className={busy ? "animate-spin" : ""} />
                 </button>
               </div>
+              {work && (
+                <QueueBar
+                  key={user.id}
+                  work={work}
+                  user={user}
+                  items={items}
+                  filters={filters}
+                  update={setFilters}
+                  now={now}
+                  count={visible.length}
+                  save={(personal) =>
+                    setData((last) =>
+                      last?.user.id === user.id &&
+                      last.worklist?.personal &&
+                      personal.version > last.worklist.personal.version
+                        ? { ...last, worklist: { ...last.worklist, personal } }
+                        : last,
+                    )
+                  }
+                />
+              )}
               <div className="gridrow head">
                 <span>Proposal</span>
                 <span>Jalur masuk</span>
@@ -611,7 +704,14 @@ export default function Home() {
                 <span>Status</span>
               </div>
               {visible.map((i) => (
-                <ProposalRow key={i.id} item={i} open={open} />
+                <ProposalRow
+                  key={i.id}
+                  item={i}
+                  open={open}
+                  meta={
+                    work ? <QueueInfo work={work} item={i} now={now} /> : null
+                  }
+                />
               ))}
               {!visible.length && (
                 <div className="empty">
@@ -622,9 +722,7 @@ export default function Home() {
                   {items.length ? (
                     <button
                       onClick={() => {
-                        setFilter("all");
-                        setChannel("all");
-                        setSearch("");
+                        setFilters(defaults);
                       }}
                     >
                       Hapus filter
@@ -701,10 +799,11 @@ export default function Home() {
       </main>
       {personalize && (
         <AppearancePanel
+          preview={setPreview}
           initial={data.preferences}
           save={(preferences) => {
             settings(false);
-            setData((last) => (last ? { ...last, preferences } : last));
+            updatePreferences(preferences);
           }}
           close={() => settings(false)}
         />
@@ -724,7 +823,7 @@ export default function Home() {
       {item && (
         <Review
           key={item.revision}
-          item={item}
+          item={{ ...item, templatesEnabled: work?.templates }}
           user={user}
           canVerify={user.role === "SECRETARY"}
           correct={

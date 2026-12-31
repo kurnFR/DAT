@@ -1,3 +1,4 @@
+import { stampColors, type Evidence } from "./review-tools.ts";
 import { randomBytes } from "node:crypto";
 import { PDFDocument, rgb } from "pdf-lib";
 import qr from "qrcode-generator";
@@ -14,6 +15,7 @@ async function render(
     pdf: Buffer;
     book_hash: string;
     stamp: string;
+    evidence?: Evidence;
   },
   token: string,
 ) {
@@ -44,6 +46,50 @@ async function render(
       color: ink,
     }),
   );
+  // Reserve a separate block on the proof page. Never flatten private layers
+  // or overlay the approved source, QR code or integrity metadata.
+  if (d.evidence) {
+    const { seal, ink: strokes, version } = d.evidence;
+    if (seal.custom) {
+      const hex = stampColors[seal.color];
+      const component = (n: number) => parseInt(hex.slice(n, n + 2), 16) / 255;
+      const color = rgb(component(1), component(3), component(5));
+      const x = seal.position === "Kiri" ? 48 : 293;
+      page.drawRectangle({
+        x,
+        y: 352,
+        width: 254,
+        height: 54,
+        borderWidth: 2,
+        borderColor: color,
+      });
+      page.drawText(seal.text, {
+        x: x + 12,
+        y: 371,
+        size: Math.min(seal.size, 228 / seal.text.length),
+        color,
+      });
+    }
+    const xy = ([x, y]: [number, number]) => ({
+      x: 300 + 240 * x,
+      y: 285 - 96 * y,
+    });
+    for (const stroke of strokes) {
+      for (let i = 1; i < stroke.length; i++)
+        page.drawLine({
+          start: xy(stroke[i - 1]),
+          end: xy(stroke[i]),
+          color: ink,
+          thickness: 1.4,
+        });
+    }
+    page.drawText(
+      (strokes.length ? "Tanda tangan internal  /  " : "") +
+        "Konfigurasi v" +
+        version,
+      { x: 300, y: 155, size: 10, color: ink },
+    );
+  }
   const code = qr(0, "M");
   code.addData(config().origin + "/?verify=" + token);
   code.make();
@@ -75,7 +121,8 @@ export async function stamp(revision: string) {
     return await tx(async (db) => {
       const job = (
         await db.query(
-          `SELECT d.id,d.method,d.decided_at,d.book_hash,r.proposal,r.revision_no,b.pdf,pol.settings->>'stamp' stamp
+          `SELECT d.id,d.method,d.decided_at,d.book_hash,r.proposal,r.revision_no,b.pdf,pol.settings->>'stamp' stamp,
+    (SELECT e.payload->'evidence' FROM review_events e WHERE e.revision=d.revision AND e.event='DECIDED' AND e.actor=d.actor) evidence
     FROM stamp_jobs j JOIN director_decisions d USING(revision) JOIN books b USING(revision) JOIN revisions r ON r.id=j.revision
     JOIN revision_policies rp ON rp.revision=j.revision JOIN release_policies pol USING(version) WHERE j.revision=$1 AND d.outcome='APPROVED' FOR UPDATE OF j`,
           [revision],

@@ -32,7 +32,7 @@ export function inboxHint(role: string, canUpload: boolean) {
       : "Pengajuan PIC di departemen Anda muncul di sini. Untuk mengunggah atas nama PIC, klik Proposal baru.";
   }
   if (role === "DIRECTOR")
-    return "Proposal muncul setelah Sekretaris mengonfirmasi penerusan. Pilih proposal lalu buka buku PDF untuk memberikan keputusan.";
+    return "Proposal muncul setelah Sekretaris mengonfirmasi penerusan. Klik proposal untuk langsung membuka buku PDF. Pilih keputusan di bilah bawah, lalu pilih Ya atau Tidak di dialog.";
   if (role === "RECORDER")
     return "Pencatatan keputusan kertas memerlukan permintaan cetak dari Sekretaris dan dokumen keputusan yang sudah kembali.";
   if (role === "CONTROL")

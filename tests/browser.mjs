@@ -163,6 +163,29 @@ try {
   await page.getByText("Proposal berhasil dikirim ke kotak masuk.").waitFor();
   await btn("Keluar").click();
   await signIn("SECRETARY-A");
+  await btn("Coba V2").click();
+  await btn("Integrasi").click();
+  await page
+    .locator(".service")
+    .filter({ hasText: "OCR lokal" })
+    .getByText("Terhubung")
+    .waitFor();
+  await page.getByText("Contoh kartu notifikasi").click();
+  await btn("Email").click();
+  await page.locator(".notice-card.mail").waitFor();
+  await btn("Tutup").click();
+  await btn("Pratinjau notifikasi").click();
+  const noticeLink = page.locator(".notice-card a").first();
+  const noticeHref = await noticeLink.getAttribute("href");
+  assert.match(noticeHref, /^\/\?notice=[a-f0-9]{64}$/);
+  await noticeLink.click();
+  await page
+    .getByRole("dialog")
+    .getByText(title, { exact: false })
+    .first()
+    .waitFor();
+  await btn("Tutup").click();
+  assert.equal(page.url(), origin + "/");
   await label("Cari proposal").fill(run);
   const rows = page.locator(".record");
   await rows.nth(1).waitFor();
@@ -260,6 +283,64 @@ try {
   await btn("Verifikasi proposal").click();
   await page.getByText("Verifikasi Sekretaris tercatat.").waitFor();
   await btn("Tutup").click();
+  async function switchV2(on) {
+    await btn("Coba V2").click();
+    await btn(on ? "Aktifkan semua" : "Matikan semua").click();
+    await btn("Simpan pengaturan").click();
+    await page.getByText(/Pengaturan tersimpan/).waitFor();
+    await btn("Tutup").click();
+  }
+  await switchV2(true);
+  await btn("Filter & favorit").click();
+  await page.getByRole("combobox", { name: "Tahap" }).selectOption("forward");
+  await label("Nama favorit").fill("Siap dikirim");
+  await btn("Simpan favorit").click();
+  await btn("Siap dikirim").waitFor();
+  await fit();
+  await page.reload();
+  await btn("Siap dikirim").click();
+  await page.locator("[data-guide=queue]").click();
+  assert.equal(
+    await page.getByRole("combobox", { name: "Tahap" }).inputValue(),
+    "forward",
+  );
+  await page.getByRole("checkbox", { name: "Pintasan keyboard" }).check();
+  await page.locator("[data-guide=queue]").click();
+  await page.keyboard.press("j");
+  await page.locator(".record:focus").waitFor();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog").waitFor();
+  await page.getByText("Minta koreksi berkas").click();
+  await page.getByText("Pilih templat", { exact: true }).click();
+  assert.ok(await btn("Gunakan templat").isDisabled());
+  await label("Rincian templat").fill("halaman enam");
+  await btn("Gunakan templat").click();
+  const correctionText = page.locator(".correction textarea[name=reason]");
+  assert.match(await correctionText.inputValue(), /halaman enam/);
+  await correctionText.fill("Batal jk/");
+  assert.equal(await correctionText.inputValue(), "Batal jk/");
+  await btn("Tutup").click();
+  await page.locator("[data-guide=queue]").click();
+  await page.getByRole("checkbox", { name: "Pintasan keyboard" }).uncheck();
+  await btn("Hapus favorit").click();
+  await btn("Siap dikirim").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: /Atur ulang ·/ }).click();
+  await page.getByText("Simulasi lapangan " + run).click();
+  await btn("Buka buku PDF").click();
+  await page.locator(".v2-book.current img").first().waitFor();
+  await btn("Original").click();
+  await page.locator(".v2-book.previous img").first().waitFor();
+  assert.equal(await btn("Setujui").count(), 0);
+  await btn("Revisi aktif").click();
+  await btn("AI Review").click();
+  await page.locator(".v2-summary").waitFor();
+  await page.locator(".v2-compare").waitFor();
+  await btn("AI Chat").click();
+  await btn("Apa perubahan revisi?").click();
+  await btn("Tanya asisten").click();
+  await page.getByText(/Hasil OCR dibanding/).waitFor();
+  await btn("Tutup").click();
+  await switchV2(false);
   await btn("Dashboard").click();
   await page
     .locator(".subject-button")
@@ -274,11 +355,23 @@ try {
   await btn("Keluar").click();
   await page.setViewportSize({ width: 1366, height: 930 });
   await signIn("SECRETARY-A");
-  async function desk() {
+  async function desk(director = false) {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await page.locator(".record").getByText(title, { exact: true }).click();
-    await btn("Buka buku PDF").click();
-    await page.locator(".folio img").waitFor({ timeout: 25000 });
+    if (!director) await btn("Buka buku PDF").click();
+    await page.locator(".folio img").first().waitFor({ timeout: 25000 });
+    if (director) {
+      assert.equal(await btn("Buka buku PDF").count(), 0);
+      assert.equal(await btn("Berikutnya").count(), 0);
+      assert.equal(await page.locator(".folio").count(), 2);
+      const scroll = page.locator(".paper-scroll");
+      await scroll.evaluate((e) => (e.scrollTop = e.scrollHeight));
+      await page.getByText("Hal. 2 / 2", { exact: true }).waitFor();
+      await scroll.evaluate((e) => (e.scrollTop = 0));
+      await page.getByText("Hal. 1 / 2", { exact: true }).waitFor();
+      if (!(await btn("Detail").isVisible())) await btn("AI Review").click();
+      await btn("Detail").click();
+    }
     await fit();
   }
   await desk();
@@ -343,9 +436,14 @@ try {
     "Late inbox must not restore a logged-out Secretary",
   );
   await signIn("DIRECTOR-A");
-  await desk();
+  await desk(true);
+  await btn("AI Chat").click();
+  await label("Tanya isi buku").fill("sorot 12 unit");
+  await btn("Tanya asisten").click();
+  await btn("Tutup pratinjau").click();
+  await btn("Detail").click();
   await btn("Paraf").click();
-  const box = await page.locator(".folio svg").boundingBox();
+  const box = await page.locator(".folio svg").first().boundingBox();
   await page.mouse.move(box.x + 70, box.y + 210);
   await page.mouse.down();
   await page.mouse.move(box.x + 140, box.y + 190, { steps: 8 });
@@ -353,27 +451,111 @@ try {
   await page.mouse.up();
   await label("Catatan tinjauan").fill("Periksa jumlah dan lampiran");
   await btn("Tutup").click();
-  await desk();
+  await desk(true);
   assert.equal(
     await label("Catatan tinjauan").inputValue(),
     "Periksa jumlah dan lampiran",
   );
   assert.equal(await page.locator(".folio polyline").count(), 1);
   await page.screenshot({ path: "test-results/director.png" });
-  await btn("Tolak").click();
-  await btn("Batal").click();
-  await page.setViewportSize({ width: 375, height: 812 });
-  await fit();
+  const decisions = [];
+  page.on("request", (req) => {
+    if (
+      req.url().endsWith("/review") &&
+      req.postDataJSON()?.action === "DECIDE"
+    )
+      decisions.push(req.postDataJSON());
+  });
+  for (const action of ["Setujui", "Tolak", "Minta revisi"]) {
+    await btn(action).click();
+    const dialog = page.getByRole("alertdialog", {
+      name: action + " proposal ini?",
+    });
+    await dialog.waitFor();
+    assert.equal(await btn("Konfirmasi keputusan").count(), 0);
+    assert.equal(
+      await btn("Tidak").evaluate((el) => document.activeElement === el),
+      true,
+    );
+    await label("Alasan Direktur (opsional)").fill("Dibatalkan");
+    if (action === "Tolak") await page.keyboard.press("Escape");
+    else await btn("Tidak").click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      (text) => document.activeElement?.textContent.trim() === text,
+      action,
+    );
+    assert.equal(decisions.length, 0);
+  }
+  // Test optional tools only after exercising the unchanged decision dialog.
+  await btn("Tutup").click();
+  await btn("Coba V2").click();
+  await btn("Aturan & keputusan").click();
+  await btn("Isi contoh simulasi").click();
+  await page
+    .getByRole("switch", { name: "Wajib saat Setujui elektronik" })
+    .check();
+  await btn("Pratinjau konfigurasi").click();
+  await btn("Terbitkan konfigurasi").click();
+  await page.getByText(/Konfigurasi v.* diterbitkan/).waitFor();
+  await btn("Tutup").click();
+  await desk(true);
+  await btn("Sorotan").click();
+  await page.locator(".dat-findings").waitFor();
+  await btn("Klarifikasi").click();
+  await btn("Kirim pertanyaan").click();
+  await page.locator(".question-thread").waitFor();
+  await btn("Tutup klarifikasi").click();
+  async function signTestStroke() {
+    const pad = page.locator(".decision-ink svg");
+    await pad.scrollIntoViewIfNeeded();
+    const r = await pad.boundingBox();
+    await page.mouse.move(r.x + 20, r.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(r.x + 92, r.y + 51, { steps: 7 });
+    await page.mouse.up();
+    await page.waitForSelector(".reader-confirm .primary:enabled");
+  }
+  await btn("Setujui").click();
+  assert.ok(await btn("Ya").isDisabled());
+  await signTestStroke();
+  await btn("Tidak").click();
+  assert.equal(decisions.length, 0);
+  for (const [width, height] of [
+    [844, 390],
+    [320, 640],
+    [375, 812],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await fit();
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll(".reader-action")).every(
+        (button) => {
+          const r = button.getBoundingClientRect();
+          return button.contains(
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+          );
+        },
+      ),
+    );
+  }
   await page.screenshot({ path: "test-results/director-phone.png" });
   await btn("Setujui").click();
-  await btn("Konfirmasi keputusan").click();
+  assert.equal(await label("Alasan Direktur (opsional)").inputValue(), "");
+  assert.ok(await btn("Ya").isDisabled());
+  await signTestStroke();
+  await btn("Ya").click();
   await page.getByText("Keputusan tercatat. Hasil belum dirilis.").waitFor();
+  assert.equal(decisions.length, 1);
+  assert.equal(decisions[0].outcome, "APPROVED");
+  assert.equal(decisions[0].confirmed, true);
+  assert.equal(decisions[0].reason, "");
   await page
     .locator(".record")
     .filter({ hasText: title })
     .getByText("Disetujui · belum dirilis", { exact: true })
     .waitFor();
-  await desk();
+  await desk(true);
   const saved = page.waitForEvent("download");
   await btn("Unduh PDF final").click();
   await (await saved).saveAs("test-results/stamped.pdf");
@@ -471,6 +653,9 @@ try {
   await btn("Tutup").click();
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   for (const name of [
+    "Indigo",
+    "Marina",
+    "Orchid",
     "Midnight",
     "Ocean",
     "Emerald",
@@ -483,6 +668,7 @@ try {
     await label("Kecerahan").selectOption("system");
     await label("Kerapatan").selectOption("compact");
     await btn("Simpan tampilan").click();
+    await page.locator(".theme-gallery").waitFor({ state: "hidden" });
     await page
       .locator('html[data-theme="' + name + '"][data-dark=true]')
       .waitFor();

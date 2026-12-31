@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { CheckCircle2, FileText, Clock3, Download } from "lucide-react";
 import { Detail, date, errorText, label, api } from "../lib/client";
 
+import { QuestionButton } from "./questions";
 import { Correction } from "./correction";
 import { Workspace, pendingLabels } from "./workspace";
 import { Distribution } from "./distribution";
@@ -72,7 +73,9 @@ export function Review({
 
   const reviewer =
     canVerify || ["DIRECTOR", "RECORDER", "CONTROL"].includes(user.role);
-  const [busy, setBusy] = useState(false),
+  const [wide, setWide] = useState(false);
+  const direct = user.role === "DIRECTOR" && !item.reason;
+  const [busy, setBusy] = useState(direct),
     [error, setError] = useState("");
   const [book, setBook] = useState<{
     url: string;
@@ -87,12 +90,19 @@ export function Review({
     },
     [book],
   );
-  async function openBook() {
+  useEffect(() => {
+    if (!direct) return;
+    const controller = new AbortController();
+    void openBook(controller.signal);
+    return () => controller.abort();
+  }, [direct, item.revision]);
+  async function openBook(signal?: AbortSignal) {
     setBusy(true);
     setError("");
     try {
       const response = await fetch("/api/proposals/" + item.id + "/book", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ revision: item.revision }),
         cache: "no-store",
@@ -111,6 +121,7 @@ export function Review({
       const ranges = JSON.parse(response.headers.get("X-Book-Ranges")!);
       if (ranges.length !== item.files.length)
         throw Error("Urutan berkas berubah. Muat ulang.");
+      if (signal?.aborted) return;
       setBook({
         url: URL.createObjectURL(
           new Blob([bytes], { type: "application/pdf" }),
@@ -120,14 +131,144 @@ export function Review({
         pages: Number(response.headers.get("X-Book-Pages")),
       });
     } catch (e) {
-      setError(errorText(e));
+      if (!signal?.aborted) setError(errorText(e));
     } finally {
-      setBusy(false);
+      if (!signal?.aborted) setBusy(false);
     }
   }
+  const details = (
+    <>
+      {item.overview && (
+        <section className="book">
+          <h3>Administrator · Hanya baca</h3>
+          {item.overview.book && (
+            <a download href={"/api/admin/book/" + item.revision}>
+              <Download />
+              Unduh buku PDF
+            </a>
+          )}
+          {item.distribution?.stamped && item.outcome === "APPROVED" && (
+            <a download href={"/api/admin/final/" + item.revision}>
+              <Download />
+              Unduh hasil persetujuan
+            </a>
+          )}
+          {item.overview.reason && (
+            <p>Alasan Direktur · {item.overview.reason}</p>
+          )}
+          {item.overview.events?.map((ev, i) => (
+            <div className="timeline" key={i}>
+              <strong>
+                {
+                  (
+                    {
+                      RECEIVED: "Diterima",
+                      PRINTED: "Cetak diminta",
+                      FORWARDED: "Diteruskan",
+                      DECIDED: "Diputuskan",
+                      REVOKED: "Dicabut",
+                    } as Record<string, string>
+                  )[ev.event]
+                }{" "}
+                · {ev.actor}
+              </strong>
+              <p>{date(ev.at)}</p>
+            </div>
+          ))}
+        </section>
+      )}
+      <Distribution
+        item={item}
+        secretary={canVerify}
+        resubmit={correct}
+        finish={finish}
+      />
+      {item.reason && (
+        <div className="book">
+          <h3>Permintaan koreksi</h3>
+          <p>{item.reason}</p>
+          {correct && (
+            <button className="file" onClick={correct}>
+              Unggah koreksi
+            </button>
+          )}
+        </div>
+      )}
+      {item.versions.length > 1 && (
+        <div>
+          <h3>Versi pengajuan</h3>
+          {item.versions.map((v) => (
+            <div key={v.id} className="timeline">
+              <strong>
+                {item.seq}
+                {v.revision_no ? "." + v.revision_no : ""} · Revisi{" "}
+                {v.revision_no} · Versi {v.snapshot_no + 1} · {v.uploader}
+              </strong>
+              {v.source_record && <p>Record {v.source_record}</p>}
+              {v.note && <p>{v.note}</p>}
+              {v.reason && <p>Koreksi · {v.reason}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+      <ProposalFacts item={item} />
+      {canVerify && (
+        <Correction
+          item={item}
+          busy={busy}
+          submit={async (reason, template) => {
+            setBusy(true);
+            setError("");
+            try {
+              await api("proposals/" + item.id + "/correction", {
+                template,
+                revision: item.revision,
+                reason,
+              });
+              finish("Koreksi diminta. Verifikasi baru diperlukan.");
+            } catch (e) {
+              setError(errorText(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
+      <div>
+        <h3>Dokumen dan lampiran</h3>
+        {item.files.map((f) => (
+          <a key={f.id} className="file" href={"/api/files/" + f.id} download>
+            <FileText />
+            {f.ordinal}. {f.filename}
+            <Download className="ml-auto" />
+          </a>
+        ))}
+      </div>
+      <div>
+        <h3>Riwayat</h3>
+        {item.history.map((h) => (
+          <div key={h.event} className="timeline">
+            <strong>
+              {h.event === "SUBMITTED" ? "Dikirim" : "Diverifikasi"} oleh{" "}
+              {h.name}
+            </strong>
+            <p>
+              {h.actor} · {date(h.happened_at)}
+              {h.event === "VERIFIED" &&
+                (h.book_hash
+                  ? " · PDF " + h.book_hash.slice(0, 12)
+                  : " · G1 tanpa buku")}
+            </p>
+          </div>
+        ))}
+      </div>
+    </>
+  );
   return (
     <Sheet
-      className="review-sheet"
+      className={
+        direct || wide ? "review-sheet director-sheet" : "review-sheet"
+      }
       title={item.title}
       subtitle={label(item) + " / Revisi " + item.revision_no}
       close={async () => {
@@ -136,13 +277,24 @@ export function Review({
     >
       {book ? (
         <Workspace
+          onWide={setWide}
           item={item}
           user={user}
           book={book}
-          facts={<ProposalFacts item={item} />}
+          facts={
+            direct ? (
+              <div className="stack">{details}</div>
+            ) : (
+              <ProposalFacts item={item} />
+            )
+          }
           finish={finish}
           flush={flush}
         />
+      ) : direct && busy ? (
+        <p className="reader-loading" role="status">
+          Menyiapkan buku PDF…
+        </p>
       ) : (
         <div className="stack">
           <div className="row justify-between">
@@ -152,141 +304,22 @@ export function Review({
               item={item}
             />
             {reviewer && !item.reason && (
-              <button className="primary" disabled={busy} onClick={openBook}>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => void openBook()}
+              >
                 <FileText />
                 {busy ? "Menyiapkan buku…" : "Buka buku PDF"}
               </button>
             )}
           </div>
+          {!!item.clarification_count &&
+            ["SECRETARY", "PIC", "MANAGER"].includes(user.role) && (
+              <QuestionButton item={item} role={user.role} />
+            )}
           {error && <p role="alert">{error}</p>}
-          {item.overview && (
-            <section className="book">
-              <h3>Administrator · Hanya baca</h3>
-              {item.overview.book && (
-                <a download href={"/api/admin/book/" + item.revision}>
-                  <Download />
-                  Unduh buku PDF
-                </a>
-              )}
-              {item.distribution?.stamped && item.outcome === "APPROVED" && (
-                <a download href={"/api/admin/final/" + item.revision}>
-                  <Download />
-                  Unduh hasil persetujuan
-                </a>
-              )}
-              {item.overview.reason && (
-                <p>Alasan Direktur · {item.overview.reason}</p>
-              )}
-              {item.overview.events?.map((ev, i) => (
-                <div className="timeline" key={i}>
-                  <strong>
-                    {
-                      (
-                        {
-                          RECEIVED: "Diterima",
-                          PRINTED: "Cetak diminta",
-                          FORWARDED: "Diteruskan",
-                          DECIDED: "Diputuskan",
-                          REVOKED: "Dicabut",
-                        } as Record<string, string>
-                      )[ev.event]
-                    }{" "}
-                    · {ev.actor}
-                  </strong>
-                  <p>{date(ev.at)}</p>
-                </div>
-              ))}
-            </section>
-          )}
-          <Distribution
-            item={item}
-            secretary={canVerify}
-            resubmit={correct}
-            finish={finish}
-          />
-          {item.reason && (
-            <div className="book">
-              <h3>Permintaan koreksi</h3>
-              <p>{item.reason}</p>
-              {correct && (
-                <button className="file" onClick={correct}>
-                  Unggah koreksi
-                </button>
-              )}
-            </div>
-          )}
-          {item.versions.length > 1 && (
-            <div>
-              <h3>Versi pengajuan</h3>
-              {item.versions.map((v) => (
-                <div key={v.id} className="timeline">
-                  <strong>
-                    {item.seq}
-                    {v.revision_no ? "." + v.revision_no : ""} · Revisi{" "}
-                    {v.revision_no} · Versi {v.snapshot_no + 1} · {v.uploader}
-                  </strong>
-                  {v.source_record && <p>Record {v.source_record}</p>}
-                  {v.note && <p>{v.note}</p>}
-                  {v.reason && <p>Koreksi · {v.reason}</p>}
-                </div>
-              ))}
-            </div>
-          )}
-          <ProposalFacts item={item} />
-          {canVerify && (
-            <Correction
-              item={item}
-              busy={busy}
-              submit={async (reason) => {
-                setBusy(true);
-                setError("");
-                try {
-                  await api("proposals/" + item.id + "/correction", {
-                    revision: item.revision,
-                    reason,
-                  });
-                  finish("Koreksi diminta. Verifikasi baru diperlukan.");
-                } catch (e) {
-                  setError(errorText(e));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            />
-          )}
-          <div>
-            <h3>Dokumen dan lampiran</h3>
-            {item.files.map((f) => (
-              <a
-                key={f.id}
-                className="file"
-                href={"/api/files/" + f.id}
-                download
-              >
-                <FileText />
-                {f.ordinal}. {f.filename}
-                <Download className="ml-auto" />
-              </a>
-            ))}
-          </div>
-          <div>
-            <h3>Riwayat</h3>
-            {item.history.map((h) => (
-              <div key={h.event} className="timeline">
-                <strong>
-                  {h.event === "SUBMITTED" ? "Dikirim" : "Diverifikasi"} oleh{" "}
-                  {h.name}
-                </strong>
-                <p>
-                  {h.actor} · {date(h.happened_at)}
-                  {h.event === "VERIFIED" &&
-                    (h.book_hash
-                      ? " · PDF " + h.book_hash.slice(0, 12)
-                      : " · G1 tanpa buku")}
-                </p>
-              </div>
-            ))}
-          </div>
+          {details}
         </div>
       )}
     </Sheet>

@@ -1,5 +1,15 @@
 # PRD Improvement DAT — Prototype V2 dan Adopsi Fitur Referensi
 
+> **Tema aplikasi** · [Panduan sembilan tema, pratinjau, dan kunci per departemen](THEMES.md). Administrator mengelola tema di tab **Tema aplikasi**. Pengguna mencoba tema melalui ikon palet **Tampilan**.
+
+> **Tahap keempat V2** · [Antrean, favorit, pintasan, akses buku, SLA dan templat alasan](V2-QUEUE.md). Empat sakelar baru tersedia di tab **Tampilan**.
+
+> **Tahap ketiga V2** · [Status layanan dan pratinjau notifikasi](V2-INTEGRATIONS.md). Coba **Settings Center → Integrasi** dan **Kotak masuk → Pratinjau notifikasi**. Pengiriman eksternal tetap nonaktif.
+
+> **Tahap kedua V2** · [Panduan AI Playbook, klarifikasi Direktur, tanda tangan dan stempel](V2-REVIEW-TOOLS.md). Buka tab **Aturan & keputusan** di Settings Center.
+
+> **Uji lokal 30 Desember 2026** · Lihat [panduan adopsi V2](V2-LOCAL.md) untuk empat prioritas awal. Semua fitur tambahan mulai nonaktif.
+
 **DAT — Director Approval Tracker**
 **Gerbang terakhir persetujuan Sekretaris → Presiden Direktur**
 
@@ -81,7 +91,7 @@ Pemisahan keputusan dan rilis adalah kekuatan penting. Hasil negatif tidak perna
 | Hold, callback, ACK, distribusi | Hold dengan alasan, rilis manual saat Hold, callback bertanda tangan, ACK yang cocok, retry terbatas lalu rekonsiliasi, publikasi manual tanpa ACK, pengajuan ulang dengan bukti persetujuan baru | `lib/release.ts`; `lib/distribution.ts`; `components/distribution.tsx`; `tests/release.test.ts` |
 | Notifikasi WhatsApp simulasi | Opt-in penerima, mode DAT_ONLY/SOURCE_ONLY/BOTH/DISABLED untuk terintegrasi, DAT_ONLY/DISABLED untuk manual, deduplikasi, retry, pesan umum dan tautan login | `lib/release.ts`; `lib/distribution.ts`; `db/migrations/006_distribution.sql`; `docs/G4.md` |
 | Dashboard dan monitoring | KPI bulanan WIB, tren, SLA, antrean, grid monitoring dapat diurutkan dan diekspansi per revisi, filter jalur/metode/PIC, ekspor beraudit, SSE dengan otorisasi ulang | `components/dashboard.tsx`; `lib/reporting.ts`; `lib/metrics.ts`; `db/migrations/007_monitoring.sql`; `tests/dashboard.test.ts` |
-| Tampilan dan kunci admin | Enam tema, terang/gelap/sistem, aksen, font, kepadatan, panel samping, gerakan; preferensi tersimpan; kunci per departemen dari operator | `components/appearance.tsx`; `lib/appearance.ts`; `db/migrations/007_monitoring.sql` |
+| Tampilan dan kunci admin | Sembilan tema, pratinjau, terang/gelap/sistem, aksen, font, kepadatan, panel samping, gerakan dan preferensi tersimpan. Administrator standalone menetapkan tema bawaan atau menguncinya untuk seluruh aplikasi atau per departemen. | [Panduan](THEMES.md), `components/appearance.tsx`, `components/theme-center.tsx`, `lib/appearance.ts` |
 | Identitas dan akses | Akun lokal, MFA simulasi untuk peran istimewa, sinkronisasi profil tanpa kata sandi, federasi Entra simulasi, pencabutan sesi, pembatasan departemen dan penolakan eksplisit | `lib/identity.ts`; `db/migrations/004_identity.sql`, `007_monitoring.sql`; `docs/G2.md`, `docs/G5.md` |
 | Audit terpadu | Pemeriksaan konsistensi workflow, temuan IA01–IA07, pemulihan dan perbandingan hash pada data sintetis | `lib/workflow-audit.ts`; `docs/INTEGRATED_AUDIT.md`; `tests/integrated.test.ts` |
 

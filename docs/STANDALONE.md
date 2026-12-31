@@ -1,5 +1,13 @@
 # DAT lokal untuk uji pengajuan manual
 
+> **Tema aplikasi** · [Panduan sembilan tema, pratinjau, dan kunci per departemen](THEMES.md). Administrator mengelola tema di tab **Tema aplikasi**. Pengguna mencoba tema melalui ikon palet **Tampilan**.
+
+> **Tahap keempat V2** · [Antrean, favorit, pintasan, akses buku, SLA dan templat alasan](V2-QUEUE.md). Empat sakelar baru tersedia di tab **Tampilan**.
+
+> **Tahap kedua V2** · [Panduan AI Playbook, klarifikasi Direktur, tanda tangan dan stempel](V2-REVIEW-TOOLS.md). Buka tab **Aturan & keputusan** di Settings Center.
+
+> **Uji lokal 30 Desember 2026** · Lihat [panduan adopsi V2](V2-LOCAL.md) untuk empat prioritas awal. Semua fitur tambahan mulai nonaktif.
+
 **30 Desember 2026 · Khusus data uji.** Buka [DAT lokal](http://127.0.0.1:3210) dari peramban di server. Gunakan profil peramban tersendiri. Akses dari LAN dan VPN belum dibuka. Jangan unggah dokumen rahasia atau masukkan kredensial CORE dan Microsoft 365.
 
 | Lingkungan | Cara masuk | Isi awal |
@@ -46,7 +54,7 @@ Langkah berikut menyimpan data di lingkungan yang sedang dibuka. Untuk latihan, 
 1. **PIC atau Sekretaris** membuka **Kotak masuk → Proposal baru**. Isi judul, nomor, kategori, PIC dan referensi persetujuan awal. Periksa Manajer. Pilih dokumen dan lampiran, lalu klik **Kirim proposal**. **Simpan draf** belum mengirim proposal.
 2. **Sekretaris** memilih **Kotak masuk → Perlu verifikasi**, membuka proposal lalu memilih **Buka buku PDF**. Periksa PIC, Manajer, bukti awal dan urutan lampiran. Pilih nama lampiran untuk melompat ke halaman awalnya. Gunakan **Perbesar**, **Perkecil**, **Pas lebar** atau **Layar penuh**. Pilih **Baca** untuk menggulir pada layar sentuh. Sorotan kuning muncul otomatis bila OCR menemukan poin penting. Klik **Telusuri** untuk berpindah dari satu sorotan ke sorotan berikutnya. Sekretaris dapat menggunakan stabilo, pena, coretan, paraf dan **Catatan tinjauan** sejak pemeriksaan awal.
 3. **Sekretaris** mencentang pernyataan pemeriksaan dan memilih **Verifikasi proposal**. Buku tetap terbuka. Jika lengkap, klik **Teruskan ke Direktur**. Periksa nomor dan revisi di dialog lalu pilih **Ya** untuk mengirim dan mengunci catatan. Pilih **Tidak** atau tekan Escape untuk kembali ke buku tanpa mengirim. Untuk berkas manual yang salah, gunakan **Minta koreksi berkas**, isi alasan, lalu pilih **Kirim permintaan koreksi** sebelum atau sesudah verifikasi, selama buku belum diteruskan. Verifikasi atau pengiriman permintaan koreksi mencatat penerimaan satu kali per versi. Membuka buku hanya mencatat akses. Untuk buku lama yang sudah diverifikasi tetapi belum memiliki catatan penerimaan, penerimaan dicatat saat penerusan.
-4. **Direktur pribadi** membuka proposal di **Kotak masuk**, memilih **Buka buku PDF**, memeriksa catatan dan memilih **Setujui**, **Tolak** atau **Minta revisi**. Klik **Konfirmasi keputusan**.
+4. **Direktur pribadi** memilih proposal di **Kotak masuk** atau judul proposal aktif di **Dashboard**. Buku langsung memenuhi layar aplikasi. Gulir ke bawah dan ke atas dalam mode **Baca**. Panel **AI Review** menampilkan **Sorotan** beserta perubahan teks jika tersedia, **AI Chat** untuk bertanya, dan **Detail** untuk memeriksa lampiran, riwayat dan catatan Sekretaris. Lepas sematan panel agar panel menutup otomatis saat membaca. Di layar sempit, ketuk **AI Review** untuk membuka panel dan ketuk kutipan untuk kembali ke halaman sumber. Pilih **Setujui**, **Tolak** atau **Minta revisi** di bawah buku. Periksa tindakan, nomor dan revisi di dialog. Isi alasan bila perlu, lalu pilih **Ya** untuk mencatat keputusan. Pilih **Tidak** atau tekan Escape untuk kembali ke buku tanpa mencatat keputusan.
 5. **Sekretaris** memeriksa hasil dan penerima di **Distribusi hasil**. Setelah stempel persetujuan siap, pilih **Rilis hasil → Konfirmasi rilis**. Untuk penolakan atau revisi, isi alasan sebelum rilis. **PIC dan Manajer** membuka proposal setelah rilis untuk melihat hasil.
 
 ## Menyiapkan akses setelah aktivasi

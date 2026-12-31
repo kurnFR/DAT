@@ -148,6 +148,7 @@ export async function answer(
   analysis: Analysis,
   question: string,
   page?: number,
+  prompts = false,
 ) {
   const q = question.trim().toLowerCase();
   const requested = [
@@ -210,6 +211,25 @@ export async function answer(
   }
   if (analysis.status !== "READY")
     return { text: "AI UNAVAILABLE", citations: [] };
+  if (prompts && q === "apa perubahan revisi?" && !page) {
+    if (!analysis.previous)
+      return { text: "Belum ada versi pembanding.", citations: [] };
+    const { added, removed } = analysis;
+    return {
+      text:
+        "Hasil OCR dibanding versi sebelumnya · " +
+        added.length +
+        " baris baru dan " +
+        removed.length +
+        " baris hilang. Periksa juga perubahan tata letak di buku." +
+        removed
+          .slice(0, 3)
+          .map((l) => "\nSebelumnya · hal. " + l.page + " · " + l.quote)
+          .join("") +
+        (added.length ? "\nContoh kutipan versi aktif" : ""),
+      citations: added.slice(0, 3),
+    };
+  }
   if (/harga pasar|market price|internet|web|pesaing/.test(q))
     return { text: "Tidak ada sumber pasar terverifikasi.", citations: [] };
   if (/omzet|turnover/.test(q)) {
