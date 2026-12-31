@@ -8,6 +8,7 @@ import { Sheet } from "./ui/dialog";
 import { themes, type Theme } from "../lib/themes";
 
 const captions: Record<Theme, string> = {
+  Apple: "Gaya sistem netral untuk iPhone, iPad dan Mac",
   Cakrawala: "Menu biru lipat dan kepala halaman toska",
   Indigo: "Kartu terpisah dan tabel bergaris",
   Marina: "Navigasi biru laut dan aksen toska",

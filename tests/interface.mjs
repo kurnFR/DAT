@@ -114,6 +114,8 @@ try {
     ["Orchid", "dark", "system", "reduce"],
     ["Cakrawala", "light", "system", "reduce"],
     ["Cakrawala", "dark", "system", "reduce"],
+    ["Apple", "light", "system", "reduce"],
+    ["Apple", "dark", "system", "reduce"],
   ]) {
     settings = {
       theme,
@@ -143,7 +145,7 @@ try {
       );
       darkPalettes.add(background);
     }
-    for (const width of [320, 360, 390, 768, 1024, 1366, 360]) {
+    for (const width of [320, 360, 390, 768, 820, 1024, 1366, 360]) {
       await dimensions(width, 810);
       if (width === 1366) {
         assert.equal(

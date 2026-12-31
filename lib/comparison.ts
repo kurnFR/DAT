@@ -81,3 +81,70 @@ export function changes(removed: Snippet[], added: Snippet[]): Change[] {
   }
   return result;
 }
+
+export type AttachmentFile = {
+  ordinal: number;
+  filename: string;
+  hash: string;
+};
+export type AttachmentChange = {
+  status: "REPLACED" | "ADDED" | "REMOVED";
+  filename: string;
+  previousHash?: string;
+  currentHash?: string;
+};
+export function attachmentChanges(
+  previous: AttachmentFile[],
+  current: AttachmentFile[],
+): AttachmentChange[] {
+  const prevAtt = previous.filter((f) => f.ordinal > 1);
+  const currAtt = current.filter((f) => f.ordinal > 1);
+  const prevByName = new Map<string, AttachmentFile[]>();
+  const currByName = new Map<string, AttachmentFile[]>();
+  for (const f of prevAtt) {
+    const list = prevByName.get(f.filename) ?? [];
+    list.push(f);
+    prevByName.set(f.filename, list);
+  }
+  for (const f of currAtt) {
+    const list = currByName.get(f.filename) ?? [];
+    list.push(f);
+    currByName.set(f.filename, list);
+  }
+  const result: AttachmentChange[] = [];
+  for (const [filename, prevList] of prevByName) {
+    const currList = currByName.get(filename) ?? [];
+    const pairs = Math.min(prevList.length, currList.length);
+    for (let i = 0; i < pairs; i++) {
+      if (prevList[i].hash !== currList[i].hash) {
+        result.push({
+          status: "REPLACED",
+          filename,
+          previousHash: prevList[i].hash,
+          currentHash: currList[i].hash,
+        });
+      }
+    }
+    for (let i = pairs; i < prevList.length; i++) {
+      result.push({
+        status: "REMOVED",
+        filename,
+        previousHash: prevList[i].hash,
+      });
+    }
+    for (let i = pairs; i < currList.length; i++) {
+      result.push({
+        status: "ADDED",
+        filename,
+        currentHash: currList[i].hash,
+      });
+    }
+    currByName.delete(filename);
+  }
+  for (const [filename, currList] of currByName) {
+    for (const f of currList) {
+      result.push({ status: "ADDED", filename, currentHash: f.hash });
+    }
+  }
+  return result;
+}

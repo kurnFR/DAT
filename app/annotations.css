@@ -42,8 +42,8 @@
   flex: none;
   padding: 0;
   border-radius: 0.6rem;
-  height: 2.5rem;
-  min-width: 2.5rem;
+  height: 2.75rem;
+  min-width: 2.75rem;
   background: none;
   font-weight: 500;
   gap: 0.33rem;
@@ -94,12 +94,12 @@
     padding-inline: 0.18rem;
   }
   :root .annotation-bar button.annotation-button {
-    min-width: clamp(2rem, 6.25cqw, 2.42rem);
+    min-width: 2.75rem;
   }
 }
 @container (max-width: 32rem) {
   :root .annotation-bar button.annotation-button {
-    min-width: clamp(2rem, 11cqw, 2.75rem);
+    min-width: 2.75rem;
   }
   .annotation-group:nth-child(3)::before {
     display: none;

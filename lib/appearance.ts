@@ -145,7 +145,8 @@ export async function preferences(
       [user.id, user.dept],
     )
   ).rows[0];
-  const defaultTheme = policy?.theme ?? defaults.theme;
+  const defaultTheme =
+    policy?.theme ?? (user.role === "DIRECTOR" ? "Apple" : defaults.theme);
   if (policy?.behavior === "LOCK") {
     locks.theme = policy.theme;
     locks.accent = "auto";

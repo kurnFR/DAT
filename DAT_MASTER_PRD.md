@@ -316,3 +316,30 @@ These outcomes define acceptance. Record test results separately. P0 gates the p
 | AT-77 | Revision Required pending release | Never auto-release |
 | AT-78 | HYBRID due at 24h with valid evidence | Auto-release once if enabled and no Hold |
 | AT-79 | Secretary Hold | Blocks automatic release only. Manual release stays possible and the deadline is unchanged |
+
+### 7.5 UI/UX delta (K1–K4) and next phase implementation (31 December 2026)
+
+Product decisions **K1–K4** confirmed by the project owner:
+
+| ID | Decision |
+|---|---|
+| K1 | **Yes** — Secretary reviews attachment contents; Director sees an explicit hash-based **"file diganti"** notice (`UX-D06`, `UX-S06`, `AT-82`). |
+| K2 | **Add `Apple` theme** as the default for `DIRECTOR` (users may still switch themes; admin locks/overrides take precedence). |
+| K3 | **No** — Director decision reasons do not auto-fill release reasons; Secretary chooses whether to copy them manually. |
+| K4 | **Compare against the immediate predecessor revision** (comparing other revisions remains optional). |
+
+**Implemented in this baseline:**
+
+- **Hash-based attachment change notice (`AT-82`)**: `lib/comparison.ts` (`attachmentChanges`), `lib/review.ts` (`attachmentDiff`), and `components/workspace.tsx` detect replaced attachments by SHA-256 hash even when filenames match.
+- **`Apple` theme (`K2`)**: added to `lib/themes.ts` (11 themes total), set as default for `DIRECTOR` in `lib/appearance.ts`, captioned in `components/appearance.tsx`, and styled for Light/Dark with system fonts (`-apple-system, system-ui`) in `app/themes.css`.
+- **Touch target & viewport checks**: annotation toolbar buttons enlarged to `44×44 px` (`2.75rem`) in `app/annotations.css`; `Apple` Light/Dark and `820 px` viewport added to `tests/interface.mjs`.
+- **Existing baseline coverage**: side-by-side book comparison with divider, full annotation suite (pen, signature, highlighter, strike, rectangle, ellipse, formatted text, hex colors, undo/redo), `AI UNAVAILABLE` fallback, `Asia/Jakarta` server timestamps, HTTP `409` concurrency guards, `backdrop-filter` with `prefers-reduced-transparency` fallback, and Secretary queue stages including `Menunggu koreksi`.
+
+**Next phase implementation (not yet completed):**
+
+- **AT-89**: Physical iPad and Safari device testing (touch, stylus, dual-pane scrolling).
+- **UX-D03 / UX-D04**: Optional adjustment of the responsive split breakpoint from `900 px` to `1100 px`.
+- **UX-D05**: Strict filtering of comparison items to proposal-only pages (excluding attachment OCR lines).
+- **UX-S03**: Single primary row action plus `•••` overflow menu on the Secretary monitoring table.
+- **AT-86**: Dedicated automated test asserting revision rows stay grouped under their parent during column sorts.
+- **D1–D9 / CORE live integration**: Pending IT/business approval and sandbox APIs as tracked in `docs/PRODUCTION.md` and `docs/core/README.md`.

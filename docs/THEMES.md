@@ -39,7 +39,7 @@ Semua pengguna demo berbagi kebijakan tersebut. Administrator demo hanya dapat m
 | [Marina](screenshots/themes/marina.png) | Navigasi biru laut, hijau toska pada kartu aktif dan tabel bernuansa sejuk |
 | [Orchid](screenshots/themes/orchid.png) | Navigasi horizontal di atas, kartu membulat dan gradasi ungu |
 
-Pada ponsel, navigasi bawah tetap mudah dijangkau. Pilihan lama Corporate, Midnight, Ocean, Emerald, Violet dan Minimal tetap tersedia. Pola menu, kartu dan warna diadaptasi dari referensi TailAdmin lokal. DAT tetap menggunakan komponen sendiri tanpa jaringan eksternal untuk font atau skrip tema.
+Pada ponsel, navigasi bawah tetap mudah dijangkau. Pilihan **Apple** menjadi default untuk peran **Direktur** (pengguna tetap dapat mengganti kecuali dikunci Administrator). Pilihan lama Corporate, Midnight, Ocean, Emerald, Violet dan Minimal tetap tersedia. Pola menu, kartu dan warna diadaptasi dari referensi TailAdmin lokal. DAT tetap menggunakan komponen sendiri tanpa jaringan eksternal untuk font atau skrip tema.
 
 ## Menetapkan tema sebagai Administrator
 

@@ -24,7 +24,11 @@ import type { Options } from "../lib/questions";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Comparison, Summary } from "./v2-review";
 import { disabled, type Flags } from "../lib/v2";
-import { changes, type Change } from "../lib/comparison";
+import {
+  changes,
+  type AttachmentChange,
+  type Change,
+} from "../lib/comparison";
 import { ReviewDivider } from "./review-divider";
 import { BookPages } from "./book-pages";
 import { ForwardPrompt } from "./forward-prompt";
@@ -97,6 +101,7 @@ type State = {
     revision_no: number;
     snapshot_no: number;
   } | null;
+  attachmentDiff?: AttachmentChange[];
   verified: boolean;
   ai: Analysis | null;
   version: number;
@@ -1906,6 +1911,27 @@ export function Workspace({
                       <p>
                         {label(item)} · R{item.revision_no} · OCR dan pencarian
                         kutipan
+                      </p>
+                    )}
+                    {ai.previous && (
+                      <p className="hint" data-testid="attachment-diff-note">
+                        Isi lampiran tidak dibandingkan
+                        {state.attachmentDiff?.some(
+                          (a) => a.status === "REPLACED",
+                        )
+                          ? "; file lampiran diganti (" +
+                            state.attachmentDiff
+                              .filter((a) => a.status === "REPLACED")
+                              .map((a) => a.filename)
+                              .join(", ") +
+                            ")."
+                          : state.attachmentDiff?.length
+                            ? "; daftar lampiran berubah (" +
+                              state.attachmentDiff
+                                .map((a) => a.filename)
+                                .join(", ") +
+                              ")."
+                            : "."}
                       </p>
                     )}
                     {ai.previous && (flags.table || flags.navigation) ? (

@@ -2,6 +2,7 @@ import { recordTemplate, templateId } from "./template-use.ts";
 import { activeTools, playbook, signing } from "./tool-policy.ts";
 import { expire, openCount } from "./questions.ts";
 import { validInk, type Evidence } from "./review-tools.ts";
+import { attachmentChanges, type AttachmentFile } from "./comparison.ts";
 import { anchor, lineAnchor } from "./highlights.ts";
 import { plan } from "./policy.ts";
 import { z } from "zod";
@@ -332,6 +333,17 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
         v2.flags.workspace && data.predecessor
           ? await previousBook(db, user, revision)
           : null;
+      const attachmentDiff = data.predecessor
+        ? attachmentChanges(
+            (
+              await db.query<AttachmentFile>(
+                "SELECT ordinal,filename,hash FROM files WHERE revision=$1 ORDER BY ordinal",
+                [data.predecessor],
+              )
+            ).rows,
+            p.files,
+          )
+        : [];
       // A saved highlight owns its location, even after a reviewer deletes it.
       // Only consult layers this viewer can see, never another Secretary's draft.
       if (ai?.suggestions.length && visible.length) {
@@ -381,6 +393,7 @@ export async function review(db: DB, user: Actor, id: string, input: unknown) {
         threadCount: p.clarification_count,
         openCount: p.clarification_count ? await openCount(db, revision) : 0,
         original,
+        attachmentDiff,
         v2,
         verified,
         data,

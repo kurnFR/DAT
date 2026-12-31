@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changes } from "../lib/comparison.ts";
+import { attachmentChanges, changes } from "../lib/comparison.ts";
 import { disabled, enabled, effective } from "../lib/v2.ts";
 const line = (quote: string, y = 0.4, confidence = 95) => ({
   page: 1,
@@ -60,4 +60,28 @@ test("V2 is opt-in and resolves the nearest configured snapshot", () => {
   );
   assert.equal(effective(all, "B", "DIRECTOR").version, "2");
   assert.equal(effective(all, "B", "SECRETARY").version, "1");
+});
+test("AT-82 detects replaced attachments by hash even when filename is identical", () => {
+  const prev = [
+    { ordinal: 1, filename: "proposal.pdf", hash: "main-v1" },
+    { ordinal: 2, filename: "lampiran.pdf", hash: "att-v1" },
+    { ordinal: 3, filename: "tetap.pdf", hash: "same" },
+  ];
+  const curr = [
+    { ordinal: 1, filename: "proposal.pdf", hash: "main-v2" },
+    { ordinal: 2, filename: "lampiran.pdf", hash: "att-v2" },
+    { ordinal: 3, filename: "tetap.pdf", hash: "same" },
+    { ordinal: 4, filename: "baru.pdf", hash: "new-1" },
+  ];
+  const diff = attachmentChanges(prev, curr);
+  assert.deepEqual(diff, [
+    {
+      status: "REPLACED",
+      filename: "lampiran.pdf",
+      previousHash: "att-v1",
+      currentHash: "att-v2",
+    },
+    { status: "ADDED", filename: "baru.pdf", currentHash: "new-1" },
+  ]);
+  assert.deepEqual(attachmentChanges(prev, prev), []);
 });
